@@ -2,7 +2,7 @@
 'use strict';
 /*CONFIG*/
 const KEY = 'dental_palmer_tracker_v3', OLD_KEY = 'dental_palmer_tracker_pwa_v2';
-const SNAP = KEY + '_snapshots', BAD = KEY + '_damaged', META = KEY + '_meta', THEME = KEY + '_theme';
+const SNAP = KEY + '_snapshots', BAD = KEY + '_damaged', META = KEY + '_meta', THEME = KEY + '_theme', SKIN = KEY + '_skin';
 const $ = id => document.getElementById(id);
 
 const QUADS = [
@@ -592,6 +592,22 @@ $('failForm').addEventListener('submit', e => {
 
 /* ---------- settings ---------- */
 let tab = 'data', clinicEdit = null;
+/* Themes: the colours live in style.css under [data-skin=<id>]; `bar` is the phone's status bar. */
+const SKINS = [
+  { id: 'classic', name: 'الأساسي', bar: '#0b3533', swatch: ['#0b3533', '#0e4a47', '#c79a45', '#eef2f1'] },
+  { id: 'ramadan', name: 'رمضان', bar: '#1e1a4a', swatch: ['#1e1a4a', '#463a92', '#e2bd6a', '#d9574f'] }
+];
+function applySkin() {
+  const s = SKINS.find(x => x.id === store.get(SKIN)) || SKINS[0];
+  document.documentElement.dataset.skin = s.id;
+  document.querySelector('meta[name=theme-color]').content = s.bar;
+}
+applySkin();
+window.addEventListener('storage', e => { if (e.key === SKIN) applySkin(); });
+const lookHTML = () => { const cur = document.documentElement.dataset, dark = cur.theme === 'dark'; return `<h3>الثيم</h3>
+  <div class="skins">${SKINS.map(s => `<button type="button" class="skin" data-act="skin" data-skin="${s.id}" aria-pressed="${s.id === cur.skin}"><span class="swatch">${s.swatch.map(c => `<i style="background:${c}"></i>`).join('')}</span>${s.name}</button>`).join('')}</div>
+  <div class="block"><h3>الإضاءة</h3><div class="chips"><button type="button" class="pill" data-act="mode" data-mode="light" aria-pressed="${!dark}">فاتح</button><button type="button" class="pill" data-act="mode" data-mode="dark" aria-pressed="${dark}">داكن</button></div></div>
+  <p class="muted">الاختيار بيتحفظ على الجهاز ده، فكل جهاز ممكن يبقى له ثيم. الكارت المطبوع مش بيتغير.</p>`; };
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 let drawnKey = '';
 const settingsKey = () => JSON.stringify([state.systems, state.clinics, state.cases, clinicEdit, tab]);
@@ -599,7 +615,7 @@ function renderSettings() {
   drawnKey = settingsKey();
   document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === tab));
   const names = Object.keys(state.systems);
-  $('settingsBody').innerHTML = tab === 'data' ? `
+  $('settingsBody').innerHTML = tab === 'look' ? lookHTML() : tab === 'data' ? `
     ${accountHTML()}<h3>النسخ الاحتياطي</h3><p class="muted">${session ? 'حالاتك على حسابك وعلى الجهاز ده. نسخة JSON كل فترة أمان زيادة لو حاجة اتمسحت بالغلط.' : 'بياناتك محفوظة على الجهاز ده بس ومش بتتبعت لأي مكان. نزّل نسخة كل أسبوع واحفظها بره الجهاز.'}</p>
     <div class="chips"><button type="button" class="btn main" data-act="backup">تنزيل نسخة JSON</button>${canShare() ? '<button type="button" class="btn" data-act="share">مشاركة النسخة</button>' : ''}<button type="button" class="btn" data-act="import">استيراد JSON</button><button type="button" class="btn" data-act="csv">تصدير CSV</button></div>
     <div class="block"><h3>النسخ التلقائية على الجهاز</h3>${snapshots().map((s, k) => `<div class="due"><span class="who" style="flex:1">${longDate(localISO(new Date(s.at)))}، <span class="ltr">${new Date(s.at).toTimeString().slice(0, 5)}</span></span><button type="button" class="btn sm" data-act="restore" data-k="${k}">رجوع ليها</button></div>`).join('') || '<p class="muted">أول نسخة هتتاخد مع تعديلاتك الجاية.</p>'}</div>
@@ -736,6 +752,8 @@ const acts = {
   'bad-save': () => download(new Blob([store.get(BAD) || ''], { type: 'text/plain' }), 'implants-damaged.txt'),
   'bad-drop': async () => { if (await ask('مسح الأصل التالف نهائي؟ نزّله الأول لو فيه حاجة محتاجها.', { ok: 'مسح', danger: true })) { store.del(BAD); renderBanners(); } },
   install: async () => { const e = installEvent; installEvent = null; await e.prompt(); renderSettings(); },
+  skin: d => { store.set(SKIN, d.skin); applySkin(); renderSettings(); },
+  mode: d => { if ((document.documentElement.dataset.theme === 'dark') !== (d.mode === 'dark')) acts.theme(); renderSettings(); },
   theme: () => { const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = t; store.set(THEME, t); }
 };
 document.addEventListener('click', async e => {

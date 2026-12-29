@@ -13,7 +13,7 @@
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" href="./icons/icon-192.png">
 <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
-<script>(function(){var t;try{t=localStorage.getItem('dental_palmer_tracker_v3_theme')}catch(e){}document.documentElement.dataset.theme=t||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light')})()</script>
+<script>(function(){var t;try{t=localStorage.getItem('dental_palmer_tracker_v3_theme');document.documentElement.dataset.skin=localStorage.getItem('dental_palmer_tracker_v3_skin')||'classic'}catch(e){}document.documentElement.dataset.theme=t||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light')})()</script>
 <style>/*FONTS*/
 /*CSS*/</style>
 </head>
@@ -97,7 +97,7 @@
 
 <dialog id="settingsDlg" aria-labelledby="setTitle">
   <div class="d-head"><h2 id="setTitle">الإعدادات</h2><button type="button" class="btn sm" data-act="close-settings">إغلاق</button></div>
-  <div class="d-head chips" role="tablist"><button type="button" role="tab" class="pill" data-tab="data">البيانات</button><button type="button" role="tab" class="pill" data-tab="systems">أنظمة الزرعات</button><button type="button" role="tab" class="pill" data-tab="clinics">العيادات</button></div>
+  <div class="d-head chips" role="tablist"><button type="button" role="tab" class="pill" data-tab="data">البيانات</button><button type="button" role="tab" class="pill" data-tab="systems">أنظمة الزرعات</button><button type="button" role="tab" class="pill" data-tab="clinics">العيادات</button><button type="button" role="tab" class="pill" data-tab="look">الثيمات</button></div>
   <div class="d-body" id="settingsBody"></div>
 </dialog>
 
