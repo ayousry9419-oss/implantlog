@@ -182,3 +182,9 @@ input[type=date].field{min-width:0;padding-inline:8px}
 .step.bad::before{background:var(--brand)}
 .bad .dot{background:#b8324a;border-color:#b8324a}.bad .dot svg{visibility:visible;stroke:#fff}
 .step.bad,.step.bad small{color:var(--rose)}
+#syncLine{font-size:.78rem}
+#syncLine[data-state=error],#syncLine[data-state=offline]{color:#f0c97f}
+.gate form{background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:26px 24px;max-width:400px;margin:-40px auto 0;display:grid;gap:14px}
+.gate h2{font-size:1.15rem}
+#loginMsg{margin:0;color:var(--rose);font-size:.88rem;min-height:1.4em}
+.btn:disabled{opacity:.6}

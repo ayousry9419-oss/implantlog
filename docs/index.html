@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data: blob:; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data: blob:; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; form-action 'none'">
 <title>ImplantLog</title>
 <meta name="description" content="متابعة حالات زراعة الأسنان بنظام Palmer">
 <meta name="theme-color" content="#0b3533">
@@ -205,16 +205,30 @@ input[type=date].field{min-width:0;padding-inline:8px}
 .step.bad::before{background:var(--brand)}
 .bad .dot{background:#b8324a;border-color:#b8324a}.bad .dot svg{visibility:visible;stroke:#fff}
 .step.bad,.step.bad small{color:var(--rose)}
+#syncLine{font-size:.78rem}
+#syncLine[data-state=error],#syncLine[data-state=offline]{color:#f0c97f}
+.gate form{background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:26px 24px;max-width:400px;margin:-40px auto 0;display:grid;gap:14px}
+.gate h2{font-size:1.15rem}
+#loginMsg{margin:0;color:var(--rose);font-size:.88rem;min-height:1.4em}
+.btn:disabled{opacity:.6}
 </style>
 </head>
 <body>
 <header class="bar"><div class="wrap">
   <svg class="mark" viewBox="136 60 240 396" aria-hidden="true"><path d="M256 84C226 66 160 62 148 116C140 156 160 196 178 226H334C352 196 372 156 364 116C352 62 286 66 256 84z" fill="#f1f7f5"/><rect x="212" y="240" width="88" height="22" rx="6" fill="#d3a652"/><g transform="translate(256 0)" fill="#f1f7f5"><path d="M-56 278L56 278L52 306H-52z"/><path d="M-50 322H50L45 350H-45z"/><path d="M-42 366H42L35 394H-35z"/><path d="M-31 410H31Q18 446 0 446T-31 410z"/></g></svg>
-  <div style="flex:1"><h1><span class="ltr">Implant<span class="log">Log</span></span></h1><p>سجل حالات الزراعة من الوضع للتركيب</p></div>
+  <div style="flex:1"><h1><span class="ltr">Implant<span class="log">Log</span></span></h1><p>سجل حالات الزراعة من الوضع للتركيب</p><p id="syncLine" role="status" hidden></p></div>
   <button type="button" class="btn icon" data-act="theme" aria-label="تبديل الوضع الفاتح والداكن"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.500 10.500z"/></svg></button>
-  <button type="button" class="btn" data-act="settings">الإعدادات</button>
+  <button type="button" class="btn app-only" data-act="settings">الإعدادات</button>
 </div></header>
-<main class="wrap">
+<section class="gate wrap" id="gate" hidden><form id="loginForm" novalidate>
+  <h2>تسجيل الدخول</h2>
+  <label class="f">الإيميل<input class="field" id="loginEmail" type="email" dir="ltr" autocomplete="username"></label>
+  <label class="f">الباسوورد<input class="field" id="loginPass" type="password" dir="ltr" autocomplete="current-password"></label>
+  <p id="loginMsg" role="alert"></p>
+  <button type="submit" class="btn main" id="loginBtn">دخول</button>
+  <button type="button" class="btn" id="forgot">نسيت الباسوورد</button>
+</form></section>
+<main class="wrap" id="appMain">
   <section class="kpis" id="kpis" aria-label="ملخص"></section>
   <div id="banners"></div>
   <section class="agenda" id="agenda"><h2>المواعيد</h2><div class="agenda-cols" id="agendaCols"></div></section>
@@ -232,7 +246,7 @@ input[type=date].field{min-width:0;padding-inline:8px}
   </div>
   <section class="cases" id="cases" aria-label="الحالات"></section>
 </main>
-<button type="button" class="btn main fab" data-act="new">حالة جديدة</button>
+<button type="button" class="btn main fab app-only" data-act="new">حالة جديدة</button>
 <input type="file" id="importFile" accept="application/json,.json" hidden>
 
 <dialog id="caseDlg" aria-labelledby="caseTitle"><form id="caseForm" novalidate>
@@ -291,6 +305,10 @@ input[type=date].field{min-width:0;padding-inline:8px}
 <div class="toast" id="toast" role="status" popover="manual" hidden></div>
 <script>(function () {
 'use strict';
+/* Firebase web config. These two values are public by design: access is decided by firestore.rules.
+   Empty = the app works on this device only, with no login. */
+const CLOUD = { apiKey: '', projectId: '' };
+
 const KEY = 'dental_palmer_tracker_v3', OLD_KEY = 'dental_palmer_tracker_pwa_v2';
 const SNAP = KEY + '_snapshots', BAD = KEY + '_damaged', META = KEY + '_meta', THEME = KEY + '_theme';
 const $ = id => document.getElementById(id);
@@ -475,9 +493,11 @@ function load() {
   const raw = store.get(KEY) ?? store.get(OLD_KEY);
   if (raw === null) return defaults();
   try { return parseState(raw); } catch (_) {
-    // Never overwrite data we could not read: put it aside first.
+    // Never overwrite data we could not read: put it aside first. With an account, the good copy comes from there.
+    const signedIn = CLOUD.apiKey && store.get(KEY + '_session');
+    store.del(KEY + '_base');
     if (!store.set(BAD, raw)) { store.del(SNAP); if (!store.set(BAD, raw)) blocked = true; }
-    for (const s of snapshots()) { try { return parseState(s.data); } catch (_) {} }
+    if (!signedIn) for (const s of snapshots()) { try { return parseState(s.data); } catch (_) {} }
     return defaults();
   }
 }
@@ -510,6 +530,7 @@ function commit(change) {
   m.since = m.since || Date.now();
   store.set(META, JSON.stringify(m));
   render();
+  syncSoon();
   return true;
 }
 window.addEventListener('storage', e => {
@@ -634,6 +655,7 @@ function dayHTML(key, title, list, none) {
     ${list.length > max ? `<button type="button" class="btn sm" data-act="more" data-key="${key}">${all ? 'عرض أقل' : `عرض الكل (${list.length})`}</button>` : ''}</div>`;
 }
 function render() {
+  if (locked()) return;
   const now = today(), week = addDays(now, 7), cases = state.cases;
   const due = cases.flatMap(dueItems).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
   const late = due.filter(d => d.date < now), tod = due.filter(d => d.date === now), soon = due.filter(d => d.date > now && d.date <= week);
@@ -651,6 +673,7 @@ function render() {
   document.querySelectorAll('[data-filter]').forEach(b => b.setAttribute('aria-pressed', b.dataset.filter === filter));
   $('cases').innerHTML = list.map(cardHTML).join('') || (cases.length
     ? '<div class="empty"><h3>مفيش حالات بالبحث ده</h3><p>جرّب كلمة تانية أو شيل التصفية.</p><button type="button" class="btn" data-act="clear">عرض كل الحالات</button></div>'
+    : session && !lastSync && syncState === 'busy' ? '<div class="empty"><h3>بنجيب حالاتك من الحساب</h3><p>ثواني وتظهر.</p></div>'
     : '<div class="empty"><h3>لسه مفيش حالات</h3><p>سجّل أول حالة، أو استورد نسخة JSON من الملف القديم.</p><button type="button" class="btn main" data-act="new">حالة جديدة</button> <button type="button" class="btn" data-act="import">استيراد JSON</button></div>');
   renderBanners();
   if (navigator.setAppBadge) { const n = late.length + tod.length; (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {}); }
@@ -659,9 +682,9 @@ const clinicNames = () => [...new Set([...state.clinics.map(c => c.name), ...sta
 function renderBanners() {
   const out = [], m = store.json(META, {});
   if (blocked || memoryOnly) out.push('<div class="banner bad" role="alert"><p><b>الحفظ مش شغال في المتصفح ده.</b> اللي بتكتبه هيضيع لما تقفل الصفحة. خد نسخة احتياطية دلوقتي.</p><button type="button" class="btn sm" data-act="backup">تنزيل نسخة</button></div>');
-  if (store.get(BAD) !== null) out.push(`<div class="banner bad" role="alert"><p><b>البيانات المحفوظة كانت تالفة.</b> ${state.cases.length ? 'رجّعنا آخر نسخة تلقائية سليمة، فراجع آخر تعديلاتك.' : 'مفيش نسخة تلقائية سليمة. لو معاك نسخة JSON استوردها.'} الأصل التالف متشال على جنب.</p><button type="button" class="btn sm" data-act="bad-save">تنزيل الأصل التالف</button><button type="button" class="btn sm" data-act="bad-drop">مسحه</button></div>`);
+  if (store.get(BAD) !== null) out.push(`<div class="banner bad" role="alert"><p><b>البيانات المحفوظة كانت تالفة.</b> ${session ? 'هنرجّع آخر نسخة متزامنة من حسابك.' : state.cases.length ? 'رجّعنا آخر نسخة تلقائية سليمة، فراجع آخر تعديلاتك.' : 'مفيش نسخة تلقائية سليمة. لو معاك نسخة JSON استوردها.'} الأصل التالف متشال على جنب.</p><button type="button" class="btn sm" data-act="bad-save">تنزيل الأصل التالف</button><button type="button" class="btn sm" data-act="bad-drop">مسحه</button></div>`);
   const base = m.lastBackup || 0;
-  if (state.cases.length && m.changes > 0 && Date.now() - (base || m.since || 0) > (base ? 7 : 1) * 864e5)
+  if (!session && state.cases.length && m.changes > 0 && Date.now() - (base || m.since || 0) > (base ? 7 : 1) * 864e5)
     out.push(`<div class="banner"><p>${base ? `آخر نسخة احتياطية كانت ${longDate(localISO(new Date(base)))}` : 'لسه ما أخدتش نسخة احتياطية'}. البيانات على الجهاز ده بس.</p><button type="button" class="btn sm" data-act="backup">تنزيل نسخة</button></div>`);
   $('banners').innerHTML = out.join('');
 }
@@ -769,7 +792,7 @@ async function saveCase(e) {
     const raw = store.get(KEY);
     let now = null;
     try { now = findCase(raw ? parseState(raw) : state, editId); } catch (_) { now = findCase(state, editId); }
-    if (JSON.stringify(now) !== original && !(await ask('الحالة دي اتعدّلت أو اتمسحت من تاب تاني وإنت فاتحها. تحفظ نسختك مكانها؟', { ok: 'احفظ نسختي', danger: true }))) return;
+    if (JSON.stringify(now) !== original && !(await ask('الحالة دي اتعدّلت أو اتمسحت من مكان تاني وإنت فاتحها. تحفظ نسختك مكانها؟', { ok: 'احفظ نسختي', danger: true }))) return;
   }
   const shared = normTimeline(readDates('shared')), now = today();
   commit(s => {
@@ -872,7 +895,7 @@ $('failForm').addEventListener('submit', e => {
     i.system = $('failSystem').value; i.width = cleanDim($('failWidth').value); i.length = cleanDim($('failLength').value);
   });
   forms.failDlg.close();
-  toast(ok ? 'الفشل اتسجل على الزرعة' : 'الزرعة دي مش موجودة، يمكن اتمسحت من تاب تاني');
+  toast(ok ? 'الفشل اتسجل على الزرعة' : 'الزرعة دي مش موجودة، يمكن اتمسحت من مكان تاني');
 });
 
 /* ---------- settings ---------- */
@@ -885,7 +908,7 @@ function renderSettings() {
   document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === tab));
   const names = Object.keys(state.systems);
   $('settingsBody').innerHTML = tab === 'data' ? `
-    <h3>النسخ الاحتياطي</h3><p class="muted">بياناتك محفوظة على الجهاز ده بس ومش بتتبعت لأي مكان. نزّل نسخة كل أسبوع واحفظها بره الجهاز.</p>
+    ${accountHTML()}<h3>النسخ الاحتياطي</h3><p class="muted">${session ? 'حالاتك على حسابك وعلى الجهاز ده. نسخة JSON كل فترة أمان زيادة لو حاجة اتمسحت بالغلط.' : 'بياناتك محفوظة على الجهاز ده بس ومش بتتبعت لأي مكان. نزّل نسخة كل أسبوع واحفظها بره الجهاز.'}</p>
     <div class="chips"><button type="button" class="btn main" data-act="backup">تنزيل نسخة JSON</button>${canShare() ? '<button type="button" class="btn" data-act="share">مشاركة النسخة</button>' : ''}<button type="button" class="btn" data-act="import">استيراد JSON</button><button type="button" class="btn" data-act="csv">تصدير CSV</button></div>
     <div class="block"><h3>النسخ التلقائية على الجهاز</h3>${snapshots().map((s, k) => `<div class="due"><span class="who" style="flex:1">${longDate(localISO(new Date(s.at)))}، <span class="ltr">${new Date(s.at).toTimeString().slice(0, 5)}</span></span><button type="button" class="btn sm" data-act="restore" data-k="${k}">رجوع ليها</button></div>`).join('') || '<p class="muted">أول نسخة هتتاخد مع تعديلاتك الجاية.</p>'}</div>
     <div class="block"><h3>تثبيت التطبيق</h3>${installEvent ? '<button type="button" class="btn main" data-act="install">تثبيت على الجهاز</button>' : `<p class="muted">${matchMedia('(display-mode: standalone)').matches || navigator.standalone ? 'التطبيق متثبت.' : 'التثبيت محتاج فتح التطبيق من رابط HTTPS. على الآيفون: زرار المشاركة في Safari، وبعدها "إضافة إلى الشاشة الرئيسية".'}</p>`}</div>`
@@ -1133,6 +1156,273 @@ async function printCard() {
 $('cardDlg').addEventListener('close', () => { card = null; $('printArea').innerHTML = ''; $('cardPages').innerHTML = ''; });
 $('cardDlg').addEventListener('mousedown', e => { if (e.target === $('cardDlg')) $('cardDlg').close(); });
 
+/* ---------- account and sync ----------
+   Each case is one Firestore document under users/<uid>/items. The device keeps a full copy, so
+   everything works offline. `base` is what the device and the account last agreed on; comparing
+   against it tells which side changed, and edits on both sides are merged field by field. */
+const SESSION = KEY + '_session', BASE = KEY + '_base';
+const cloudOn = !!(CLOUD.apiKey && CLOUD.projectId);
+const API = CLOUD.api || { auth: 'https://identitytoolkit.googleapis.com/v1', token: 'https://securetoken.googleapis.com/v1', db: 'https://firestore.googleapis.com/v1' };
+let session = cloudOn ? store.json(SESSION, null) : null, idToken = null, idTokenEnds = 0;
+let syncState = 'wait', lastSync = 0, syncTimer = 0;
+const locked = () => cloudOn && !session;
+
+class CloudError extends Error { constructor(code, status) { super(code); this.code = code; this.status = status; } }
+async function call(url, body, token, form) {
+  const res = await fetch(url, {
+    method: 'POST', signal: AbortSignal.timeout ? AbortSignal.timeout(25000) : undefined,
+    headers: { 'Content-Type': form ? 'application/x-www-form-urlencoded' : 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+    body: form ? new URLSearchParams(body) : JSON.stringify(body)
+  });
+  const out = await res.json().catch(() => ({}));
+  const err = out.error || (Array.isArray(out) && out[0]?.error);
+  if (!res.ok || err) throw new CloudError(String(err?.status && !url.startsWith(API.auth) ? err.status : err?.message || err || res.status), res.status);
+  return out;
+}
+async function signIn(email, password) {
+  const r = await call(`${API.auth}/accounts:signInWithPassword?key=${CLOUD.apiKey}`, { email, password, returnSecureToken: true });
+  idToken = r.idToken; idTokenEnds = Date.now() + (r.expiresIn - 120) * 1000;
+  return { uid: r.localId, email: r.email, refresh: r.refreshToken };
+}
+async function token() {
+  if (idToken && Date.now() < idTokenEnds) return idToken;
+  try {
+    const r = await call(`${API.token}/token?key=${CLOUD.apiKey}`, { grant_type: 'refresh_token', refresh_token: session.refresh }, null, true);
+    idToken = r.id_token; idTokenEnds = Date.now() + (r.expires_in - 120) * 1000;
+    if (session && r.refresh_token !== session.refresh) { session.refresh = r.refresh_token; store.set(SESSION, JSON.stringify(session)); }
+    return idToken;
+  } catch (e) {
+    if (/TOKEN_EXPIRED|USER_DISABLED|USER_NOT_FOUND|INVALID_REFRESH_TOKEN/.test(e.code)) { lock(); throw new CloudError('SIGNED_OUT'); }
+    throw e;
+  }
+}
+
+/* ---------- merging ---------- */
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const itemKey = x => isObj(x) ? ('quad' in x ? `${x.num}|${x.quad}|${x.tooth}` : 'id' in x ? x.id : null) : null;
+function merge3(b, l, r) {
+  if (same(l, r) || same(r, b)) return l;
+  if (same(l, b)) return r;
+  if (isObj(l) && isObj(r)) {
+    const o = {};
+    new Set([...Object.keys(l), ...Object.keys(r)]).forEach(k => { const v = merge3(b?.[k], l[k], r[k]); if (v !== undefined) o[k] = v; });
+    return o;
+  }
+  if (Array.isArray(l) && Array.isArray(r) && [...l, ...r].every(x => itemKey(x) !== null)) {
+    const by = a => new Map((Array.isArray(a) ? a : []).map(x => [itemKey(x), x])), B = by(b), Lm = by(l), Rm = by(r);
+    return [...new Set([...Lm.keys(), ...Rm.keys()])].map(k => merge3(B.get(k), Lm.get(k), Rm.get(k))).filter(x => x !== undefined);
+  }
+  // Both sides changed the same value: this device wins, except that a deletion never beats an edit.
+  return l === undefined ? r : l;
+}
+const SETTINGS = 'settings';
+const settingsOf = s => ({ clinics: s.clinics, systems: s.systems, nextImplantNum: s.nextImplantNum });
+const itemsOf = s => new Map([[SETTINGS, settingsOf(s)], ...s.cases.map(c => ['c:' + c.id, c])]);
+const docId = k => 'k' + encodeURIComponent(k).replace(/\./g, '%2E');
+
+/* Applies what came from the account to `s`; returns the new state. */
+function applyRemote(s, base, remote) {
+  const local = itemsOf(s), order = s.cases.map(c => c.id), out = new Map(local);
+  const fresh = new Set();
+  s.cases.forEach(c => { const b = base['c:' + c.id]?.v; c.implants.forEach(i => { if (!b?.implants?.some(x => x.num === i.num)) fresh.add(c.id + '|' + itemKey(i)); }); });
+  remote.forEach((r, k) => {
+    const b = base[k]?.v, l = local.get(k);
+    if (k === SETTINGS) {
+      const v = b || !s.cases.length ? merge3(b ?? l, l, r.v) : { ...r.v, systems: { ...l.systems, ...r.v.systems }, clinics: [...r.v.clinics, ...l.clinics.filter(c => !r.v.clinics.some(x => x.name === c.name))] };
+      out.set(k, { ...v, nextImplantNum: Math.max(l.nextImplantNum, r.v.nextImplantNum || 1) });
+      return;
+    }
+    const v = merge3(b, l, r.v ?? undefined);
+    if (v === undefined) out.delete(k); else out.set(k, v);
+    r.v?.implants.forEach(i => fresh.delete(k.slice(2) + '|' + itemKey(i)));
+  });
+  const cases = [...out].filter(([k]) => k !== SETTINGS).map(([, v]) => v);
+  const pos = c => { const n = order.indexOf(c.id); return n < 0 ? -1 : n; };
+  cases.sort((a, b) => pos(a) - pos(b));
+  const next = normalize({ version: 3, ...out.get(SETTINGS), cases });
+  // Two devices can hand out the same number while offline: the newcomer on this device moves on.
+  const used = new Set(), moved = [];
+  next.cases.forEach(c => c.implants.forEach(i => { if (!fresh.has(c.id + '|' + itemKey(i))) used.add(i.num); }));
+  next.cases.forEach(c => c.implants.forEach(i => {
+    if (!fresh.has(c.id + '|' + itemKey(i))) return;
+    if (used.has(i.num)) { const old = i.num; i.num = Math.max(next.nextImplantNum, ...used) + (used.has(next.nextImplantNum) ? 1 : 0); next.nextImplantNum = i.num + 1; moved.push([old, i.num]); }
+    used.add(i.num);
+  }));
+  return { next: normalize(next), moved };
+}
+
+/* ---------- talking to Firestore ---------- */
+const dbRoot = () => `projects/${CLOUD.projectId}/databases/(default)/documents`;
+async function pull(cursor) {
+  // A little overlap, so a write that landed late on another device is never skipped.
+  const since = cursor ? new Date(Date.parse(cursor) - 5 * 60e3).toISOString() : null;
+  const rows = await call(`${API.db}/${dbRoot()}/users/${session.uid}:runQuery`, { structuredQuery: {
+    from: [{ collectionId: 'items' }], orderBy: [{ field: { fieldPath: 'at' } }],
+    ...(since ? { where: { fieldFilter: { field: { fieldPath: 'at' }, op: 'GREATER_THAN_OR_EQUAL', value: { timestampValue: since } } } } : {})
+  } }, await token());
+  const items = new Map();
+  let last = cursor;
+  rows.forEach(({ document: d }) => {
+    if (!d) return;
+    const f = d.fields;
+    items.set(f.k.stringValue, { v: f.del?.booleanValue ? null : JSON.parse(f.data.stringValue), rev: d.updateTime });
+    last = f.at.timestampValue;
+  });
+  return { items, last };
+}
+async function push(list) {
+  const r = await call(`${API.db}/${dbRoot()}:commit`, { writes: list.map(({ k, v, rev }) => ({
+    update: { name: `${dbRoot()}/users/${session.uid}/items/${docId(k)}`, fields: { k: { stringValue: k }, del: { booleanValue: v === null }, data: { stringValue: v === null ? '' : JSON.stringify(v) } } },
+    updateTransforms: [{ fieldPath: 'at', setToServerValue: 'REQUEST_TIME' }],
+    currentDocument: rev ? { updateTime: rev } : { exists: false }
+  })) }, await token());
+  return r.writeResults.map(w => w.updateTime || r.commitTime);
+}
+function storedState() { const raw = store.get(KEY); if (raw) { try { return parseState(raw); } catch (_) {} } return state; }
+function readBase() {
+  const b = store.json(BASE, null);
+  // Without the matching local copy, an empty device would look like "everything was deleted".
+  return b && b.uid === session?.uid && store.get(KEY) !== null ? b : { uid: session.uid, cursor: null, items: {} };
+}
+async function syncOnce() {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const who = session.uid, got = await pull(readBase().cursor);
+    if (session?.uid !== who) return;
+    // From here to the save nothing waits, so an edit cannot slip in between.
+    const base = readBase(), before = storedState(), news = new Map();
+    got.items.forEach((r, k) => { if (base.items[k]?.rev !== r.rev) news.set(k, r); });
+    const { next, moved } = applyRemote(before, base.items, news);
+    news.forEach((r, k) => { base.items[k] = { v: r.v, rev: r.rev }; });
+    base.cursor = got.last;
+    const changed = !same(next, before) || store.get(KEY) === null;
+    if (changed && !store.set(KEY, JSON.stringify(next))) { store.del(SNAP); if (!store.set(KEY, JSON.stringify(next))) throw new CloudError('STORAGE'); }
+    if (!store.set(BASE, JSON.stringify(base))) { store.del(SNAP); if (!store.set(BASE, JSON.stringify(base))) throw new CloudError('STORAGE'); }
+    state = next;
+    if (moved.length) toast(`رقم زرعة اتكرر على جهاز تاني، فاتغير: ${moved.map(([a, b]) => `#${a} بقت #${b}`).join('، ')}`);
+    if (changed) { render(); if ($('settingsDlg').open) renderSettings(); }
+
+    const items = itemsOf(next), todo = [];
+    items.forEach((v, k) => { if (!same(v, base.items[k]?.v)) todo.push({ k, v, rev: base.items[k]?.rev }); });
+    Object.keys(base.items).forEach(k => { if (!items.has(k) && base.items[k].v !== null) todo.push({ k, v: null, rev: base.items[k].rev }); });
+    try {
+      for (let i = 0; i < todo.length; i += 200) {
+        const part = todo.slice(i, i + 200), revs = await push(part);
+        if (session?.uid !== who) return;
+        const b = readBase();
+        part.forEach((t, n) => { b.items[t.k] = { v: t.v, rev: revs[n] }; });
+        if (!store.set(BASE, JSON.stringify(b))) throw new CloudError('STORAGE');
+      }
+      return;
+    } catch (e) {
+      // Another device wrote first: take its change, merge, try again.
+      if (!/FAILED_PRECONDITION|ALREADY_EXISTS|ABORTED|NOT_FOUND/.test(e.code)) throw e;
+    }
+  }
+  throw new CloudError('BUSY');
+}
+let running = null, again = false;
+function sync() {
+  if (!session || blocked) return Promise.resolve(false);
+  if (running) { again = true; return running; }
+  clearTimeout(syncTimer);
+  setSync('busy');
+  const job = () => syncOnce();
+  running = (navigator.locks ? navigator.locks.request('implantlog-sync', job) : job())
+    .then(() => { lastSync = Date.now(); setSync('ok'); return true; })
+    .catch(e => { if (e.code !== 'SIGNED_OUT') setSync(e instanceof CloudError ? 'error' : 'offline', e.code); return false; })
+    .finally(() => { running = null; if (again) { again = false; syncSoon(); } });
+  return running;
+}
+function syncSoon(ms = 1200) { if (!session) return; clearTimeout(syncTimer); if (syncState === 'ok') setSync('wait'); syncTimer = setTimeout(sync, ms); }
+const hasUnsynced = () => {
+  if (!session) return false;
+  const b = readBase().items, items = itemsOf(storedState());
+  return [...items].some(([k, v]) => !same(v, b[k]?.v)) || Object.keys(b).some(k => !items.has(k) && b[k].v !== null);
+};
+function setSync(s, code) {
+  syncState = s;
+  const el = $('syncLine');
+  el.hidden = !cloudOn || !session;
+  el.dataset.state = s;
+  el.textContent = { ok: 'متزامن مع حسابك', busy: 'بيزامن…', wait: 'فيه تعديل هيتزامن', offline: 'من غير نت، محفوظ على الجهاز', error: `المزامنة وقفت (${code || ''})، محفوظ على الجهاز` }[s];
+}
+
+/* ---------- login screen ---------- */
+function showGate() {
+  const on = locked();
+  document.body.classList.toggle('locked', on);
+  $('gate').hidden = !on;
+  $('appMain').hidden = on;
+  document.querySelectorAll('.app-only').forEach(e => { e.hidden = on; });
+  if (on) {
+    document.querySelectorAll('dialog[open]').forEach(d => { if (forms[d.id]) forms[d.id].leaving = true; d.close(); });
+    ['cases', 'agendaCols', 'kpis', 'banners', 'draft', 'settingsBody'].forEach(id => { $(id).innerHTML = ''; });
+  } else render();
+  setSync(syncState);
+}
+function lock() { session = null; idToken = null; syncState = 'wait'; lastSync = 0; clearTimeout(syncTimer); store.del(SESSION); showGate(); }
+const AUTH_TEXT = [
+  [/INVALID_LOGIN_CREDENTIALS|INVALID_PASSWORD|EMAIL_NOT_FOUND|INVALID_EMAIL/, 'الإيميل أو الباسوورد غلط'],
+  [/TOO_MANY_ATTEMPTS/, 'محاولات كتير. استنى شوية وجرّب تاني'],
+  [/USER_DISABLED/, 'الحساب ده متوقف من Firebase'],
+  [/OPERATION_NOT_ALLOWED|PASSWORD_LOGIN_DISABLED|CONFIGURATION_NOT_FOUND/, 'الدخول بالإيميل مش متفعّل في Firebase']
+];
+const authText = e => e instanceof CloudError ? (AUTH_TEXT.find(([r]) => r.test(e.code)) || [0, `الدخول ما نجحش (${e.code})`])[1] : 'مفيش اتصال بالنت. أول دخول على الجهاز محتاج نت';
+$('loginForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const email = $('loginEmail').value.trim(), pass = $('loginPass').value, btn = $('loginBtn'), msg = $('loginMsg');
+  if (!email || !pass) { msg.textContent = 'اكتب الإيميل والباسوورد'; return; }
+  btn.disabled = true; msg.textContent = '';
+  try {
+    const s = await signIn(email, pass), owner = store.json(BASE, null)?.uid;
+    state = storedState();
+    if (owner && owner !== s.uid) {
+      if (!(await ask('الجهاز ده عليه حالات من حساب تاني. لو كملت هتتمسح من الجهاز، وأي تعديل منها ما اتزامنش هيضيع.', { title: 'حساب مختلف', ok: 'امسح وادخل', danger: true }))) { idToken = null; return; }
+      wipeDevice();
+    } else if (!owner && state.cases.length && !(await ask(`على الجهاز ده ${state.cases.length} حالة. هتتضاف لحسابك وتظهر على كل أجهزتك.`, { title: 'حالات على الجهاز', ok: 'ضيفها وادخل' }))) { idToken = null; return; }
+    session = s;
+    store.set(SESSION, JSON.stringify(s));
+    $('loginPass').value = '';
+    syncState = 'busy';
+    showGate();
+    sync().then(render);
+  } catch (err) { msg.textContent = authText(err); } finally { btn.disabled = false; }
+});
+async function resetPassword(email, say) {
+  if (!email) return say('اكتب الإيميل الأول');
+  try { await call(`${API.auth}/accounts:sendOobCode?key=${CLOUD.apiKey}`, { requestType: 'PASSWORD_RESET', email }); say('لو الإيميل ده عليه حساب، هيوصله لينك لتغيير الباسوورد'); }
+  catch (e) { say(e instanceof CloudError && !/TOO_MANY/.test(e.code) ? 'لو الإيميل ده عليه حساب، هيوصله لينك لتغيير الباسوورد' : authText(e)); }
+}
+$('forgot').onclick = () => resetPassword($('loginEmail').value.trim(), t => { $('loginMsg').textContent = t; });
+function wipeDevice() {
+  [KEY, OLD_KEY, SNAP, BAD, META, BASE, SESSION].forEach(k => store.del(k));
+  state = defaults();
+}
+async function signOut() {
+  if (hasUnsynced()) await sync();
+  const lost = hasUnsynced();
+  if (!(await ask(lost ? 'فيه تعديلات لسه ما وصلتش لحسابك، ولو خرجت دلوقتي هتضيع. الأحسن تستنى لما النت يرجع.' : 'حالاتك هتتشال من الجهاز ده، وتفضل محفوظة في حسابك.', { title: 'تسجيل الخروج', ok: lost ? 'اخرج وضيّعها' : 'خروج', danger: lost }))) return;
+  wipeDevice(); lock();
+}
+const accountHTML = () => cloudOn ? `<h3>الحساب</h3><p class="muted"><span class="ltr">${esc(session.email)}</span>${lastSync ? `، آخر مزامنة ${new Date(lastSync).toTimeString().slice(0, 5)}` : ''}</p>
+  <div class="chips" style="margin-bottom:20px"><button type="button" class="btn" data-act="sync-now">زامن دلوقتي</button><button type="button" class="btn" data-act="change-pass">تغيير الباسوورد</button><button type="button" class="btn danger" data-act="sign-out">تسجيل الخروج</button></div>` : '';
+Object.assign(settingsActs, {
+  async 'sync-now'() { toast(await sync() ? 'اتزامن' : 'المزامنة ما كملتش، وحالاتك محفوظة على الجهاز'); if (session) renderSettings(); },
+  'change-pass': () => resetPassword(session.email, toast),
+  'sign-out': signOut
+});
+if (cloudOn) {
+  window.addEventListener('online', () => sync());
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
+  setInterval(() => { if (!document.hidden) sync(); }, 60e3);
+  window.addEventListener('storage', e => {
+    if (e.key !== SESSION) return;
+    const s = store.json(SESSION, null);
+    if (s?.uid === session?.uid) { session = s; return; }
+    session = s; idToken = null; state = s ? storedState() : defaults(); showGate();
+  });
+}
+
 /* ---------- actions ---------- */
 let installEvent = null;
 const acts = {
@@ -1184,7 +1474,7 @@ document.addEventListener('click', async e => {
     const top = $('settingsBody').scrollTop;
     await sa(b.dataset);
     // A refused entry keeps what was typed: redraw only when something changed.
-    if (settingsKey() !== drawnKey) renderSettings();
+    if (!locked() && settingsKey() !== drawnKey) renderSettings();
     $('settingsBody').scrollTop = top;
     return;
   }
@@ -1200,7 +1490,9 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && da
 
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvent = e; if ($('settingsDlg').open) renderSettings(); });
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('./sw.js').catch(() => {});
-render();
+if (session) syncState = 'busy';
+showGate();
+if (session) sync().then(render);
 })();
 </script>
 </body>

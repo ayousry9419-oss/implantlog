@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data: blob:; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data: blob:; connect-src 'self' /*CONNECT*/; form-action 'none'">
 <title>ImplantLog</title>
 <meta name="description" content="متابعة حالات زراعة الأسنان بنظام Palmer">
 <meta name="theme-color" content="#0b3533">
@@ -20,11 +20,19 @@
 <body>
 <header class="bar"><div class="wrap">
   <svg class="mark" viewBox="136 60 240 396" aria-hidden="true"><path d="M256 84C226 66 160 62 148 116C140 156 160 196 178 226H334C352 196 372 156 364 116C352 62 286 66 256 84z" fill="#f1f7f5"/><rect x="212" y="240" width="88" height="22" rx="6" fill="#d3a652"/><g transform="translate(256 0)" fill="#f1f7f5"><path d="M-56 278L56 278L52 306H-52z"/><path d="M-50 322H50L45 350H-45z"/><path d="M-42 366H42L35 394H-35z"/><path d="M-31 410H31Q18 446 0 446T-31 410z"/></g></svg>
-  <div style="flex:1"><h1><span class="ltr">Implant<span class="log">Log</span></span></h1><p>سجل حالات الزراعة من الوضع للتركيب</p></div>
+  <div style="flex:1"><h1><span class="ltr">Implant<span class="log">Log</span></span></h1><p>سجل حالات الزراعة من الوضع للتركيب</p><p id="syncLine" role="status" hidden></p></div>
   <button type="button" class="btn icon" data-act="theme" aria-label="تبديل الوضع الفاتح والداكن"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.500 10.500z"/></svg></button>
-  <button type="button" class="btn" data-act="settings">الإعدادات</button>
+  <button type="button" class="btn app-only" data-act="settings">الإعدادات</button>
 </div></header>
-<main class="wrap">
+<section class="gate wrap" id="gate" hidden><form id="loginForm" novalidate>
+  <h2>تسجيل الدخول</h2>
+  <label class="f">الإيميل<input class="field" id="loginEmail" type="email" dir="ltr" autocomplete="username"></label>
+  <label class="f">الباسوورد<input class="field" id="loginPass" type="password" dir="ltr" autocomplete="current-password"></label>
+  <p id="loginMsg" role="alert"></p>
+  <button type="submit" class="btn main" id="loginBtn">دخول</button>
+  <button type="button" class="btn" id="forgot">نسيت الباسوورد</button>
+</form></section>
+<main class="wrap" id="appMain">
   <section class="kpis" id="kpis" aria-label="ملخص"></section>
   <div id="banners"></div>
   <section class="agenda" id="agenda"><h2>المواعيد</h2><div class="agenda-cols" id="agendaCols"></div></section>
@@ -42,7 +50,7 @@
   </div>
   <section class="cases" id="cases" aria-label="الحالات"></section>
 </main>
-<button type="button" class="btn main fab" data-act="new">حالة جديدة</button>
+<button type="button" class="btn main fab app-only" data-act="new">حالة جديدة</button>
 <input type="file" id="importFile" accept="application/json,.json" hidden>
 
 <dialog id="caseDlg" aria-labelledby="caseTitle"><form id="caseForm" novalidate>

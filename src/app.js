@@ -1,5 +1,6 @@
 (function () {
 'use strict';
+/*CONFIG*/
 const KEY = 'dental_palmer_tracker_v3', OLD_KEY = 'dental_palmer_tracker_pwa_v2';
 const SNAP = KEY + '_snapshots', BAD = KEY + '_damaged', META = KEY + '_meta', THEME = KEY + '_theme';
 const $ = id => document.getElementById(id);
@@ -184,9 +185,11 @@ function load() {
   const raw = store.get(KEY) ?? store.get(OLD_KEY);
   if (raw === null) return defaults();
   try { return parseState(raw); } catch (_) {
-    // Never overwrite data we could not read: put it aside first.
+    // Never overwrite data we could not read: put it aside first. With an account, the good copy comes from there.
+    const signedIn = CLOUD.apiKey && store.get(KEY + '_session');
+    store.del(KEY + '_base');
     if (!store.set(BAD, raw)) { store.del(SNAP); if (!store.set(BAD, raw)) blocked = true; }
-    for (const s of snapshots()) { try { return parseState(s.data); } catch (_) {} }
+    if (!signedIn) for (const s of snapshots()) { try { return parseState(s.data); } catch (_) {} }
     return defaults();
   }
 }
@@ -219,6 +222,7 @@ function commit(change) {
   m.since = m.since || Date.now();
   store.set(META, JSON.stringify(m));
   render();
+  syncSoon();
   return true;
 }
 window.addEventListener('storage', e => {
@@ -343,6 +347,7 @@ function dayHTML(key, title, list, none) {
     ${list.length > max ? `<button type="button" class="btn sm" data-act="more" data-key="${key}">${all ? 'عرض أقل' : `عرض الكل (${list.length})`}</button>` : ''}</div>`;
 }
 function render() {
+  if (locked()) return;
   const now = today(), week = addDays(now, 7), cases = state.cases;
   const due = cases.flatMap(dueItems).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
   const late = due.filter(d => d.date < now), tod = due.filter(d => d.date === now), soon = due.filter(d => d.date > now && d.date <= week);
@@ -360,6 +365,7 @@ function render() {
   document.querySelectorAll('[data-filter]').forEach(b => b.setAttribute('aria-pressed', b.dataset.filter === filter));
   $('cases').innerHTML = list.map(cardHTML).join('') || (cases.length
     ? '<div class="empty"><h3>مفيش حالات بالبحث ده</h3><p>جرّب كلمة تانية أو شيل التصفية.</p><button type="button" class="btn" data-act="clear">عرض كل الحالات</button></div>'
+    : session && !lastSync && syncState === 'busy' ? '<div class="empty"><h3>بنجيب حالاتك من الحساب</h3><p>ثواني وتظهر.</p></div>'
     : '<div class="empty"><h3>لسه مفيش حالات</h3><p>سجّل أول حالة، أو استورد نسخة JSON من الملف القديم.</p><button type="button" class="btn main" data-act="new">حالة جديدة</button> <button type="button" class="btn" data-act="import">استيراد JSON</button></div>');
   renderBanners();
   if (navigator.setAppBadge) { const n = late.length + tod.length; (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {}); }
@@ -368,9 +374,9 @@ const clinicNames = () => [...new Set([...state.clinics.map(c => c.name), ...sta
 function renderBanners() {
   const out = [], m = store.json(META, {});
   if (blocked || memoryOnly) out.push('<div class="banner bad" role="alert"><p><b>الحفظ مش شغال في المتصفح ده.</b> اللي بتكتبه هيضيع لما تقفل الصفحة. خد نسخة احتياطية دلوقتي.</p><button type="button" class="btn sm" data-act="backup">تنزيل نسخة</button></div>');
-  if (store.get(BAD) !== null) out.push(`<div class="banner bad" role="alert"><p><b>البيانات المحفوظة كانت تالفة.</b> ${state.cases.length ? 'رجّعنا آخر نسخة تلقائية سليمة، فراجع آخر تعديلاتك.' : 'مفيش نسخة تلقائية سليمة. لو معاك نسخة JSON استوردها.'} الأصل التالف متشال على جنب.</p><button type="button" class="btn sm" data-act="bad-save">تنزيل الأصل التالف</button><button type="button" class="btn sm" data-act="bad-drop">مسحه</button></div>`);
+  if (store.get(BAD) !== null) out.push(`<div class="banner bad" role="alert"><p><b>البيانات المحفوظة كانت تالفة.</b> ${session ? 'هنرجّع آخر نسخة متزامنة من حسابك.' : state.cases.length ? 'رجّعنا آخر نسخة تلقائية سليمة، فراجع آخر تعديلاتك.' : 'مفيش نسخة تلقائية سليمة. لو معاك نسخة JSON استوردها.'} الأصل التالف متشال على جنب.</p><button type="button" class="btn sm" data-act="bad-save">تنزيل الأصل التالف</button><button type="button" class="btn sm" data-act="bad-drop">مسحه</button></div>`);
   const base = m.lastBackup || 0;
-  if (state.cases.length && m.changes > 0 && Date.now() - (base || m.since || 0) > (base ? 7 : 1) * 864e5)
+  if (!session && state.cases.length && m.changes > 0 && Date.now() - (base || m.since || 0) > (base ? 7 : 1) * 864e5)
     out.push(`<div class="banner"><p>${base ? `آخر نسخة احتياطية كانت ${longDate(localISO(new Date(base)))}` : 'لسه ما أخدتش نسخة احتياطية'}. البيانات على الجهاز ده بس.</p><button type="button" class="btn sm" data-act="backup">تنزيل نسخة</button></div>`);
   $('banners').innerHTML = out.join('');
 }
@@ -478,7 +484,7 @@ async function saveCase(e) {
     const raw = store.get(KEY);
     let now = null;
     try { now = findCase(raw ? parseState(raw) : state, editId); } catch (_) { now = findCase(state, editId); }
-    if (JSON.stringify(now) !== original && !(await ask('الحالة دي اتعدّلت أو اتمسحت من تاب تاني وإنت فاتحها. تحفظ نسختك مكانها؟', { ok: 'احفظ نسختي', danger: true }))) return;
+    if (JSON.stringify(now) !== original && !(await ask('الحالة دي اتعدّلت أو اتمسحت من مكان تاني وإنت فاتحها. تحفظ نسختك مكانها؟', { ok: 'احفظ نسختي', danger: true }))) return;
   }
   const shared = normTimeline(readDates('shared')), now = today();
   commit(s => {
@@ -581,7 +587,7 @@ $('failForm').addEventListener('submit', e => {
     i.system = $('failSystem').value; i.width = cleanDim($('failWidth').value); i.length = cleanDim($('failLength').value);
   });
   forms.failDlg.close();
-  toast(ok ? 'الفشل اتسجل على الزرعة' : 'الزرعة دي مش موجودة، يمكن اتمسحت من تاب تاني');
+  toast(ok ? 'الفشل اتسجل على الزرعة' : 'الزرعة دي مش موجودة، يمكن اتمسحت من مكان تاني');
 });
 
 /* ---------- settings ---------- */
@@ -594,7 +600,7 @@ function renderSettings() {
   document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === tab));
   const names = Object.keys(state.systems);
   $('settingsBody').innerHTML = tab === 'data' ? `
-    <h3>النسخ الاحتياطي</h3><p class="muted">بياناتك محفوظة على الجهاز ده بس ومش بتتبعت لأي مكان. نزّل نسخة كل أسبوع واحفظها بره الجهاز.</p>
+    ${accountHTML()}<h3>النسخ الاحتياطي</h3><p class="muted">${session ? 'حالاتك على حسابك وعلى الجهاز ده. نسخة JSON كل فترة أمان زيادة لو حاجة اتمسحت بالغلط.' : 'بياناتك محفوظة على الجهاز ده بس ومش بتتبعت لأي مكان. نزّل نسخة كل أسبوع واحفظها بره الجهاز.'}</p>
     <div class="chips"><button type="button" class="btn main" data-act="backup">تنزيل نسخة JSON</button>${canShare() ? '<button type="button" class="btn" data-act="share">مشاركة النسخة</button>' : ''}<button type="button" class="btn" data-act="import">استيراد JSON</button><button type="button" class="btn" data-act="csv">تصدير CSV</button></div>
     <div class="block"><h3>النسخ التلقائية على الجهاز</h3>${snapshots().map((s, k) => `<div class="due"><span class="who" style="flex:1">${longDate(localISO(new Date(s.at)))}، <span class="ltr">${new Date(s.at).toTimeString().slice(0, 5)}</span></span><button type="button" class="btn sm" data-act="restore" data-k="${k}">رجوع ليها</button></div>`).join('') || '<p class="muted">أول نسخة هتتاخد مع تعديلاتك الجاية.</p>'}</div>
     <div class="block"><h3>تثبيت التطبيق</h3>${installEvent ? '<button type="button" class="btn main" data-act="install">تثبيت على الجهاز</button>' : `<p class="muted">${matchMedia('(display-mode: standalone)').matches || navigator.standalone ? 'التطبيق متثبت.' : 'التثبيت محتاج فتح التطبيق من رابط HTTPS. على الآيفون: زرار المشاركة في Safari، وبعدها "إضافة إلى الشاشة الرئيسية".'}</p>`}</div>`
@@ -690,6 +696,7 @@ $('importFile').addEventListener('change', async e => {
 });
 
 /*CARD*/
+/*SYNC*/
 /* ---------- actions ---------- */
 let installEvent = null;
 const acts = {
@@ -741,7 +748,7 @@ document.addEventListener('click', async e => {
     const top = $('settingsBody').scrollTop;
     await sa(b.dataset);
     // A refused entry keeps what was typed: redraw only when something changed.
-    if (settingsKey() !== drawnKey) renderSettings();
+    if (!locked() && settingsKey() !== drawnKey) renderSettings();
     $('settingsBody').scrollTop = top;
     return;
   }
@@ -757,5 +764,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && da
 
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvent = e; if ($('settingsDlg').open) renderSettings(); });
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('./sw.js').catch(() => {});
-render();
+if (session) syncState = 'busy';
+showGate();
+if (session) sync().then(render);
 })();
