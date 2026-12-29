@@ -86,7 +86,7 @@ const str = v => String(v ?? '').trim();
 function defaults() {
   const d = (...a) => a.map(([width, length]) => ({ width, length }));
   return {
-    version: 3, nextImplantNum: 1, cases: [],
+    version: 3, nextImplantNum: 1, cases: [], events: [], hours: { from: '10:00', to: '22:00', off: [] },
     clinics: [{ id: 'cl1', name: 'عيادة بنها', area: 'القليوبية' }, { id: 'cl2', name: 'عيادة فيصل', area: 'الجيزة' }],
     systems: {
       'Osstem TSIII': d(['3.5','10'], ['4.0','10'], ['4.5','10'], ['5.0','11.5']),
@@ -108,8 +108,27 @@ function normFailure(f) {
     undo: isObj(f.undo) ? { track: normTrack(f.undo.track) } : null
   };
 }
+const time = t => /^([01]\d|2[0-3]):[0-5]\d$/.test(t) ? t : '';
+function normEvent(e) {
+  const kind = e.kind === 'busy' ? 'busy' : 'implant', allDay = kind === 'busy' && !!e.allDay, repeat = kind === 'busy' && !!e.repeat;
+  return {
+    id: str(e.id) || uid('e_'), kind, title: str(e.title), phone: cleanPhone(e.phone), clinicName: str(e.clinicName), date: iso(e.date),
+    start: allDay ? '' : time(e.start), end: allDay ? '' : time(e.end), allDay, repeat, until: repeat ? iso(e.until) : '',
+    skip: (Array.isArray(e.skip) ? e.skip : []).map(iso).filter(Boolean), notes: str(e.notes), caseId: str(e.caseId)
+  };
+}
+/* Data written before the calendar existed (an old tab, an old backup) has no `events`: that means
+   "unknown", not "none", so the appointments already known are kept. */
+let knownEvents = null;
+function keptEvents() {
+  if (knownEvents) return clone(knownEvents);
+  const b = store.json(KEY + '_base', null);
+  return Object.entries(b?.items || {}).filter(([k, x]) => k.startsWith('e:') && x.v).map(([, x]) => x.v);
+}
 function normalize(raw) {
   const s = defaults();
+  s.events = (Array.isArray(raw.events) ? raw.events : keptEvents()).filter(isObj).map(normEvent).filter(e => e.date && (e.allDay || (e.start && e.end > e.start)));
+  if (isObj(raw.hours) && time(raw.hours.from) && time(raw.hours.to) && raw.hours.to > raw.hours.from) s.hours = { from: raw.hours.from, to: raw.hours.to, off: [...new Set((Array.isArray(raw.hours.off) ? raw.hours.off : []).filter(d => Number.isInteger(d) && d >= 0 && d < 7))].sort() };
   if (isObj(raw.systems)) {
     s.systems = {};
     Object.keys(raw.systems).forEach(k => {
@@ -194,6 +213,7 @@ function load() {
   }
 }
 let state = load();
+knownEvents = state.events;
 
 function takeSnapshot(force) {
   const cur = store.get(KEY);
@@ -210,6 +230,7 @@ function commit(change) {
   if (!blocked) { const raw = store.get(KEY); if (raw) { try { state = parseState(raw); } catch (_) {} } }
   if (change(state) === false) { render(); return false; }
   state = normalize(state);
+  knownEvents = state.events;
   if (!blocked) {
     takeSnapshot(false);
     const data = JSON.stringify(state);
@@ -348,6 +369,8 @@ function dayHTML(key, title, list, none) {
 }
 function render() {
   if (locked()) return;
+  knownEvents = state.events;
+  if (view === 'calendar') renderCalendar();
   const now = today(), week = addDays(now, 7), cases = state.cases;
   const due = cases.flatMap(dueItems).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
   const late = due.filter(d => d.date < now), tod = due.filter(d => d.date === now), soon = due.filter(d => d.date > now && d.date <= week);
@@ -455,19 +478,23 @@ function toggleTooth(quad, tooth) {
 }
 const FIELDS = ['patientName', 'patientPhone', 'clinicName', 'notes'];
 guardForm('caseDlg', () => { captureDraft(); return JSON.stringify([FIELDS.map(f => $(f).value), draft, readDates('shared')]); });
-function openCase(id) {
+let fromEvent = null;
+function openCase(id, ev) {
+  fromEvent = ev ? ev.id : null;
   const c = id ? findCase(state, id) : null;
   editId = c ? c.id : null;
   original = c ? JSON.stringify(c) : '';
   $('caseTitle').textContent = c ? 'تعديل الحالة' : 'حالة جديدة';
   FIELDS.forEach(f => { $(f).value = c ? c[f] : ''; });
+  if (ev) $('clinicName').value = ev.clinicName;
   const names = clinicNames(), cur = $('clinicName').value;
   $('clinicPick').innerHTML = `<option value="">اختار العيادة</option>${names.map((n, k) => `<option value="${k}" ${n === cur ? 'selected' : ''}>${esc(n)}</option>`).join('')}<option value="new">عيادة جديدة…</option>`;
   $('clinicNew').hidden = true;
   draft = c ? clone(c.implants) : [];
   draftDone = c ? clone(c.done) : emptyDone();
   removedDraft = new Map();
-  setShared(c ? c.timeline : emptyTimeline());
+  if (ev) { $('patientName').value = ev.title; $('patientPhone').value = ev.phone; }
+  setShared(c ? c.timeline : ev ? timelineFrom(ev.date) : emptyTimeline());
   renderChart(); renderDraft();
   forms.caseDlg.open();
 }
@@ -505,6 +532,8 @@ async function saveCase(e) {
     if ((!before || before.clinicName !== clinic) && !s.clinics.some(c => c.name === clinic)) s.clinics.push({ id: uid('cl_'), name: clinic, area: '' });
     const at = s.cases.findIndex(c => c.id === obj.id);
     if (at > -1) s.cases[at] = obj; else s.cases.unshift(obj);
+    const ev = fromEvent && s.events.find(x => x.id === fromEvent);
+    if (ev) ev.caseId = obj.id;
   });
   forms.caseDlg.close();
   if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
@@ -658,7 +687,7 @@ const settingsActs = {
     commit(s => {
       const c = s.clinics.find(x => x.id === id);
       if (!c) { s.clinics.push({ id: uid('cl_'), name, area }); return; }
-      s.cases.forEach(x => { if (x.clinicName === c.name) x.clinicName = name; });
+      [...s.cases, ...s.events].forEach(x => { if (x.clinicName === c.name) x.clinicName = name; });
       c.name = name; c.area = area;
     });
     clinicEdit = null; toast('العيادة اتحفظت');
@@ -705,17 +734,19 @@ $('importFile').addEventListener('change', async e => {
   if (!f) return;
   let next;
   try { next = parseState(await f.text()); } catch (_) { return toast('الملف ده مش نسخة JSON سليمة من التطبيق'); }
-  if (!(await ask(`الملف فيه ${next.cases.length} حالة و${next.clinics.length} عيادة. هيحل محل بياناتك الحالية (${state.cases.length} حالة)، والحالية هتتحفظ كنسخة تلقائية.`, { title: 'استيراد نسخة', ok: 'استيراد' }))) return;
+  if (!(await ask(`الملف فيه ${next.cases.length} حالة و${next.clinics.length} عيادة و${next.events.length} ميعاد. هيحل محل بياناتك الحالية (${state.cases.length} حالة)، والحالية هتتحفظ كنسخة تلقائية.`, { title: 'استيراد نسخة', ok: 'استيراد' }))) return;
   replaceAll(next);
   if ($('settingsDlg').open) renderSettings();
   toast('النسخة اتستوردت');
 });
 
 /*CARD*/
+/*CALENDAR*/
 /*SYNC*/
 /* ---------- actions ---------- */
 let installEvent = null;
 const acts = {
+  ...calendarActs,
   new: () => openCase(null),
   edit: d => openCase(d.id),
   fail: d => openFailure(d.id, +d.num),
@@ -770,8 +801,10 @@ document.addEventListener('click', async e => {
     $('settingsBody').scrollTop = top;
     return;
   }
+  const cell = b.dataset.act === 'cal-day' && b.dataset.day;
   const focus = b.dataset.act === 'step' && [b.dataset.id, b.dataset.track, b.dataset.step];
   await acts[b.dataset.act]?.(b.dataset);
+  if (cell) document.querySelector(`.cell[data-day="${cell}"]`)?.focus({ preventScroll: true });
   if (focus) [...document.querySelectorAll('.step')].find(x => x.dataset.id === focus[0] && x.dataset.track === focus[1] && x.dataset.step === focus[2])?.focus({ preventScroll: true });
 });
 $('settingsDlg').addEventListener('mousedown', e => { if (e.target === $('settingsDlg')) $('settingsDlg').close(); });

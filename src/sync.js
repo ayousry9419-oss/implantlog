@@ -59,7 +59,11 @@ function merge3(b, l, r) {
 }
 const SETTINGS = 'settings';
 const settingsOf = s => ({ clinics: s.clinics, systems: s.systems, nextImplantNum: s.nextImplantNum });
-const itemsOf = s => new Map([[SETTINGS, settingsOf(s)], ...s.cases.map(c => ['c:' + c.id, c])]);
+const HOURS = 'h:hours';
+/* Calendar documents carry `evAt` instead of `at`: a device still running the version from before
+   the calendar never receives them, so it cannot mistake them for cases. */
+const isCal = k => k === HOURS || k.startsWith('e:');
+const itemsOf = s => new Map([[SETTINGS, settingsOf(s)], [HOURS, s.hours], ...s.cases.map(c => ['c:' + c.id, c]), ...s.events.map(e => ['e:' + e.id, e])]);
 const docId = k => 'k' + encodeURIComponent(k).replace(/\./g, '%2E');
 
 /* Applies what came from the account to `s`; returns the new state. */
@@ -74,14 +78,15 @@ function applyRemote(s, base, remote) {
       out.set(k, { ...v, nextImplantNum: Math.max(l.nextImplantNum, r.v.nextImplantNum || 1) });
       return;
     }
+    if (k === HOURS && !b && r.v) { out.set(k, r.v); return; }
     const v = merge3(b, l, r.v ?? undefined);
     if (v === undefined) out.delete(k); else out.set(k, v);
-    r.v?.implants.forEach(i => fresh.delete(k.slice(2) + '|' + itemKey(i)));
+    if (k.startsWith('c:')) r.v?.implants.forEach(i => fresh.delete(k.slice(2) + '|' + itemKey(i)));
   });
-  const cases = [...out].filter(([k]) => k !== SETTINGS).map(([, v]) => v);
+  const pick = p => [...out].filter(([k]) => k.startsWith(p)).map(([, v]) => v), cases = pick('c:');
   const pos = c => { const n = order.indexOf(c.id); return n < 0 ? -1 : n; };
   cases.sort((a, b) => pos(a) - pos(b));
-  const next = normalize({ version: 3, ...out.get(SETTINGS), cases });
+  const next = normalize({ version: 3, ...out.get(SETTINGS), hours: out.get(HOURS), events: pick('e:'), cases });
   // Two devices can hand out the same number while offline: the newcomer on this device moves on.
   const used = new Set(), moved = [];
   next.cases.forEach(c => c.implants.forEach(i => { if (!fresh.has(c.id + '|' + itemKey(i))) used.add(i.num); }));
@@ -95,12 +100,16 @@ function applyRemote(s, base, remote) {
 
 /* ---------- talking to Firestore ---------- */
 const dbRoot = () => `projects/${CLOUD.projectId}/databases/(default)/documents`;
-async function pull(cursor) {
+async function pull(cursor, calCursor) {
+  const [a, b] = await Promise.all([pullBy('at', cursor), pullBy('evAt', calCursor)]);
+  return { items: new Map([...a.items, ...b.items]), last: a.last, calLast: b.last };
+}
+async function pullBy(stamp, cursor) {
   // A little overlap, so a write that landed late on another device is never skipped.
   const since = cursor ? new Date(Date.parse(cursor) - 5 * 60e3).toISOString() : null;
   const rows = await call(`${API.db}/${dbRoot()}/users/${session.uid}:runQuery`, { structuredQuery: {
-    from: [{ collectionId: 'items' }], orderBy: [{ field: { fieldPath: 'at' } }],
-    ...(since ? { where: { fieldFilter: { field: { fieldPath: 'at' }, op: 'GREATER_THAN_OR_EQUAL', value: { timestampValue: since } } } } : {})
+    from: [{ collectionId: 'items' }], orderBy: [{ field: { fieldPath: stamp } }],
+    ...(since ? { where: { fieldFilter: { field: { fieldPath: stamp }, op: 'GREATER_THAN_OR_EQUAL', value: { timestampValue: since } } } } : {})
   } }, await token());
   const items = new Map();
   let last = cursor;
@@ -108,14 +117,14 @@ async function pull(cursor) {
     if (!d) return;
     const f = d.fields;
     items.set(f.k.stringValue, { v: f.del?.booleanValue ? null : JSON.parse(f.data.stringValue), rev: d.updateTime });
-    last = f.at.timestampValue;
+    last = f[stamp].timestampValue;
   });
   return { items, last };
 }
 async function push(list) {
   const r = await call(`${API.db}/${dbRoot()}:commit`, { writes: list.map(({ k, v, rev }) => ({
     update: { name: `${dbRoot()}/users/${session.uid}/items/${docId(k)}`, fields: { k: { stringValue: k }, del: { booleanValue: v === null }, data: { stringValue: v === null ? '' : JSON.stringify(v) } } },
-    updateTransforms: [{ fieldPath: 'at', setToServerValue: 'REQUEST_TIME' }],
+    updateTransforms: [{ fieldPath: isCal(k) ? 'evAt' : 'at', setToServerValue: 'REQUEST_TIME' }],
     currentDocument: rev ? { updateTime: rev } : { exists: false }
   })) }, await token());
   return r.writeResults.map(w => w.updateTime || r.commitTime);
@@ -128,18 +137,19 @@ function readBase() {
 }
 async function syncOnce() {
   for (let attempt = 0; attempt < 4; attempt++) {
-    const who = session.uid, got = await pull(readBase().cursor);
+    const who = session.uid, at = readBase(), got = await pull(at.cursor, at.calCursor);
     if (session?.uid !== who) return;
     // From here to the save nothing waits, so an edit cannot slip in between.
     const base = readBase(), before = storedState(), news = new Map();
     got.items.forEach((r, k) => { if (base.items[k]?.rev !== r.rev) news.set(k, r); });
     const { next, moved } = applyRemote(before, base.items, news);
     news.forEach((r, k) => { base.items[k] = { v: r.v, rev: r.rev }; });
-    base.cursor = got.last;
-    const changed = !same(next, before) || store.get(KEY) === null;
+    base.cursor = got.last; base.calCursor = got.calLast;
+    // `events` is missing when a tab from before the calendar wrote last: write it back.
+    const changed = !same(next, before) || !/"events":\[/.test(store.get(KEY) || '');
     if (changed && !store.set(KEY, JSON.stringify(next))) { store.del(SNAP); if (!store.set(KEY, JSON.stringify(next))) throw new CloudError('STORAGE'); }
     if (!store.set(BASE, JSON.stringify(base))) { store.del(SNAP); if (!store.set(BASE, JSON.stringify(base))) throw new CloudError('STORAGE'); }
-    state = next;
+    state = next; knownEvents = next.events;
     if (moved.length) toast(`رقم زرعة اتكرر على جهاز تاني، فاتغير: ${moved.map(([a, b]) => `#${a} بقت #${b}`).join('، ')}`);
     if (changed) { render(); if ($('settingsDlg').open) renderSettings(); }
 
@@ -203,7 +213,7 @@ function showGate() {
   document.querySelectorAll('.app-only').forEach(e => { e.hidden = on; });
   if (on) {
     document.querySelectorAll('dialog[open]').forEach(d => { if (forms[d.id]) forms[d.id].leaving = true; d.close(); });
-    ['cases', 'agendaCols', 'kpis', 'banners', 'draft', 'settingsBody'].forEach(id => { $(id).innerHTML = ''; });
+    ['cases', 'agendaCols', 'kpis', 'banners', 'draft', 'settingsBody', 'calView', 'evSlots'].forEach(id => { $(id).innerHTML = ''; });
   } else render();
   setSync(syncState);
 }
@@ -260,7 +270,7 @@ async function resetPassword(email, say) {
 $('forgot').onclick = () => resetPassword($('loginEmail').value.trim(), t => { $('loginMsg').textContent = t; });
 function wipeDevice() {
   [KEY, OLD_KEY, SNAP, BAD, META, BASE, SESSION].forEach(k => store.del(k));
-  state = defaults();
+  state = defaults(); knownEvents = [];
 }
 async function signOut() {
   if (hasUnsynced()) await sync();

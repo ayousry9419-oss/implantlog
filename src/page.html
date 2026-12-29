@@ -35,6 +35,9 @@
 <main class="wrap" id="appMain">
   <section class="kpis" id="kpis" aria-label="ملخص"></section>
   <div id="banners"></div>
+  <nav class="chips views" aria-label="الشاشات"><button type="button" class="pill" data-act="view" data-view="cases" aria-pressed="true">الحالات</button><button type="button" class="pill" data-act="view" data-view="calendar" aria-pressed="false">الكالندر</button></nav>
+  <div id="calView" hidden></div>
+  <div id="casesView">
   <section class="agenda" id="agenda"><h2>المواعيد</h2><div class="agenda-cols" id="agendaCols"></div></section>
   <div class="list-head">
     <h2>الحالات</h2>
@@ -49,8 +52,9 @@
     </div>
   </div>
   <section class="cases" id="cases" aria-label="الحالات"></section>
+  </div>
 </main>
-<button type="button" class="btn main fab app-only" data-act="new">حالة جديدة</button>
+<button type="button" class="btn main fab app-only" id="fab" data-act="new">حالة جديدة</button>
 <input type="file" id="importFile" accept="application/json,.json" hidden>
 
 <dialog id="caseDlg" aria-labelledby="caseTitle"><form id="caseForm" novalidate>
@@ -100,6 +104,40 @@
   <div class="d-head chips" role="tablist"><button type="button" role="tab" class="pill" data-tab="data">البيانات</button><button type="button" role="tab" class="pill" data-tab="systems">أنظمة الزرعات</button><button type="button" role="tab" class="pill" data-tab="clinics">العيادات</button><button type="button" role="tab" class="pill" data-tab="look">الثيمات</button></div>
   <div class="d-body" id="settingsBody"></div>
 </dialog>
+
+<dialog id="evDlg" class="small" aria-labelledby="evHead"><form id="evForm" novalidate>
+  <div class="d-head"><h2 id="evHead"></h2></div>
+  <div class="d-body">
+    <div class="chips" role="group" aria-label="نوع الميعاد"><button type="button" class="pill" data-evkind="implant">ميعاد زراعة</button><button type="button" class="pill" data-evkind="busy">وقت مشغول</button></div>
+    <p class="muted" id="evSeries">بيتكرر كل أسبوع، والتعديل هيتطبق على كل الأسابيع.</p>
+    <div class="grid3" style="margin-top:14px">
+      <label class="f wide"><span id="evTitleText"></span><input class="field" id="evTitle" autocomplete="off"></label>
+      <label class="f ev-implant">التليفون<input class="field" id="evPhone" type="tel" dir="ltr" autocomplete="off"></label>
+      <label class="f ev-implant">العيادة<select class="field" id="evClinic"></select></label>
+      <label class="f">التاريخ<input class="field" type="date" id="evDate"></label>
+      <label class="f ev-implant">المدة<select class="field" id="evLen"></select></label>
+    </div>
+    <label class="check ev-busy"><input type="checkbox" id="evAll">اليوم كله</label>
+    <div class="block" id="evSlots"></div>
+    <div class="grid3" style="margin-top:14px">
+      <label class="f" id="evStartBox">من الساعة<input class="field" type="time" id="evStart"></label>
+      <label class="f" id="evEndBox">لحد الساعة<input class="field" type="time" id="evEnd"></label>
+    </div>
+    <label class="check ev-busy"><input type="checkbox" id="evRepeat">يتكرر كل أسبوع</label>
+    <label class="f" id="evUntilBox">آخر أسبوع (اختياري)<input class="field" type="date" id="evUntil"></label>
+    <label class="f" style="margin-top:12px">ملاحظات<input class="field" id="evNotes" autocomplete="off"></label>
+    <div class="chips" style="margin-top:14px"><button type="button" class="btn sm danger" id="evSkip">حذف اليوم ده بس</button><button type="button" class="btn sm danger" id="evDelete">حذف</button></div>
+  </div>
+  <div class="d-foot"><button type="button" class="btn" data-act="close-ev">إلغاء</button><button type="submit" class="btn main">حفظ الميعاد</button></div>
+</form></dialog>
+
+<dialog id="hoursDlg" class="small" aria-labelledby="hoursHead"><form id="hoursForm" novalidate>
+  <div class="d-head"><h2 id="hoursHead">ساعات الشغل</h2></div>
+  <div class="d-body"><p class="muted" style="margin-top:0">المواعيد المتاحة بتتحسب جوه الساعات دي.</p>
+    <div class="grid3"><label class="f">من<input class="field" type="time" id="hFrom"></label><label class="f">لحد<input class="field" type="time" id="hTo"></label></div>
+    <div class="block"><h3>أيام الإجازة</h3><div class="offs" id="hOff"></div></div></div>
+  <div class="d-foot"><button type="button" class="btn" data-act="close-hours">إلغاء</button><button type="submit" class="btn main">حفظ</button></div>
+</form></dialog>
 
 <dialog id="passDlg" class="small" aria-labelledby="passTitle"><form id="passForm" novalidate>
   <div class="d-head"><h2 id="passTitle">تغيير الباسوورد</h2></div>
