@@ -209,7 +209,7 @@ function showGate() {
 }
 function lock() { session = null; idToken = null; syncState = 'wait'; lastSync = 0; clearTimeout(syncTimer); store.del(SESSION); showGate(); }
 const AUTH_TEXT = [
-  [/INVALID_LOGIN_CREDENTIALS|INVALID_PASSWORD|EMAIL_NOT_FOUND|INVALID_EMAIL/, 'اليوزرنيم أو الباسوورد غلط'],
+  [/INVALID_LOGIN_CREDENTIALS|INVALID_PASSWORD|EMAIL_NOT_FOUND|INVALID_EMAIL/, 'اسم المستخدم أو الباسوورد غلط'],
   [/TOO_MANY_ATTEMPTS/, 'محاولات كتير. استنى شوية وجرّب تاني'],
   [/USER_DISABLED/, 'الحساب ده متوقف من Firebase'],
   [/OPERATION_NOT_ALLOWED|PASSWORD_LOGIN_DISABLED|CONFIGURATION_NOT_FOUND/, 'الدخول بالإيميل مش متفعّل في Firebase']
@@ -218,8 +218,8 @@ const authText = e => e instanceof CloudError ? (AUTH_TEXT.find(([r]) => r.test(
 $('loginForm').addEventListener('submit', async e => {
   e.preventDefault();
   const user = $('loginEmail').value.trim(), email = toEmail(user), pass = $('loginPass').value, btn = $('loginBtn'), msg = $('loginMsg');
-  if (!user || !pass) { msg.textContent = 'اكتب اليوزرنيم والباسوورد'; return; }
-  if (!/^[^\s@]+@[^\s@]+$/.test(email) || /[^\x21-\x7e]/.test(email)) { msg.textContent = 'اليوزرنيم حروف إنجليزي وأرقام من غير مسافات'; return; }
+  if (!user || !pass) { msg.textContent = 'اكتب اسم المستخدم والباسوورد'; return; }
+  if (!/^[^\s@]+@[^\s@]+$/.test(email) || /[^\x21-\x7e]/.test(email)) { msg.textContent = 'اسم المستخدم حروف إنجليزي وأرقام من غير مسافات'; return; }
   btn.disabled = true; msg.textContent = '';
   try {
     const s = await signIn(email, pass), owner = store.json(BASE, null)?.uid;
@@ -253,7 +253,7 @@ $('passForm').addEventListener('submit', async e => {
 });
 $('passCancel').onclick = () => $('passDlg').close();
 async function resetPassword(email, say) {
-  if (!email.includes('@') || email.endsWith(USER_DOMAIN)) return say('لو لسه داخل على جهاز تاني، حالاتك عليه، فنزّل منه نسخة JSON. وبعدها اعمل يوزر جديد من Firebase واستوردها.');
+  if (!email.includes('@') || email.endsWith(USER_DOMAIN)) return say('لو لسه داخل على جهاز تاني، حالاتك عليه، فنزّل منه نسخة JSON. وبعدها اعمل مستخدم جديد من Firebase واستوردها.');
   try { await call(`${API.auth}/accounts:sendOobCode?key=${CLOUD.apiKey}`, { requestType: 'PASSWORD_RESET', email }); say('لو الإيميل ده عليه حساب، هيوصله لينك لتغيير الباسوورد'); }
   catch (e) { say(e instanceof CloudError && !/TOO_MANY/.test(e.code) ? 'لو الإيميل ده عليه حساب، هيوصله لينك لتغيير الباسوورد' : authText(e)); }
 }
