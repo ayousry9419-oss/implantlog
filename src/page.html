@@ -26,7 +26,7 @@
 </div></header>
 <section class="gate wrap" id="gate" hidden><form id="loginForm" novalidate>
   <h2>تسجيل الدخول</h2>
-  <label class="f">الإيميل<input class="field" id="loginEmail" type="email" dir="ltr" autocomplete="username"></label>
+  <label class="f">اليوزرنيم<input class="field" id="loginEmail" type="text" dir="ltr" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
   <label class="f">الباسوورد<input class="field" id="loginPass" type="password" dir="ltr" autocomplete="current-password"></label>
   <p id="loginMsg" role="alert"></p>
   <button type="submit" class="btn main" id="loginBtn">دخول</button>
@@ -100,6 +100,17 @@
   <div class="d-head chips" role="tablist"><button type="button" role="tab" class="pill" data-tab="data">البيانات</button><button type="button" role="tab" class="pill" data-tab="systems">أنظمة الزرعات</button><button type="button" role="tab" class="pill" data-tab="clinics">العيادات</button></div>
   <div class="d-body" id="settingsBody"></div>
 </dialog>
+
+<dialog id="passDlg" class="small" aria-labelledby="passTitle"><form id="passForm" novalidate>
+  <div class="d-head"><h2 id="passTitle">تغيير الباسوورد</h2></div>
+  <div class="d-body" style="display:grid;gap:12px">
+    <label class="f">الباسوورد الحالي<input class="field" id="passOld" type="password" dir="ltr" autocomplete="current-password"></label>
+    <label class="f">الباسوورد الجديد<input class="field" id="passNew" type="password" dir="ltr" autocomplete="new-password"></label>
+    <label class="f">الجديد تاني<input class="field" id="passAgain" type="password" dir="ltr" autocomplete="new-password"></label>
+    <p id="passMsg" role="alert" style="margin:0;color:var(--rose)"></p>
+  </div>
+  <div class="d-foot"><button type="button" class="btn" id="passCancel">إلغاء</button><button type="submit" class="btn main" id="passBtn">تغيير</button></div>
+</form></dialog>
 
 <dialog id="confirmDlg" class="small" aria-labelledby="confirmTitle" aria-describedby="confirmMsg">
   <div class="d-head"><h2 id="confirmTitle"></h2></div><div class="d-body"><p id="confirmMsg"></p></div>

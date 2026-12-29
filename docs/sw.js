@@ -1,5 +1,5 @@
 // Offline shell. Patient data never passes through here: it stays in localStorage.
-const CACHE = 'implants-d093583bc1';
+const CACHE = 'implants-751bdbda77';
 const FILES = ['./', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('implants-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
