@@ -2,11 +2,11 @@
    Leaves out the healing, impression and crown appointments by request. */
 const CARD = { w: 559, h: 794, scale: 3, pad: 34, steps: ['placement', 'fu1', 'fu2', 'fu3'] };
 async function drawCard(c) {
-  await Promise.all(['400 14px "Plex Arabic"', '600 14px "Plex Arabic"', '600 14px "Alexandria"'].map(f => document.fonts.load(f, 'حA1').catch(() => {})));
+  await Promise.all(['400 14px "Readex"', '600 14px "Readex"', '600 14px "Readex"'].map(f => document.fonts.load(f, 'حA1').catch(() => {})));
   const { w, h, scale, pad } = CARD, R = w - pad, L = pad, pages = [];
-  const C = { ink: '#12302f', muted: '#5a706e', line: '#d8e1df', brand: '#0e4a47', bar: '#0b3533', gold: '#c79a45', rose: '#a92f45', roseSoft: '#fae9ec' };
+  const C = { ink: '#15230f', muted: '#5d6c56', line: '#dde7d6', brand: '#3a6b2c', bar: '#23381f', gold: '#cdf25a', rose: '#c62a3a', roseSoft: '#ffe6e8' };
   let g, y;
-  const font = (size, bold, head) => { g.font = `${bold ? 600 : 400} ${size}px ${head ? '"Alexandria",' : ''}"Plex Arabic",Tahoma,sans-serif`; };
+  const font = (size, bold, head) => { g.font = `${bold ? 600 : 400} ${size}px ${head ? '"Readex",' : ''}"Readex",Tahoma,sans-serif`; };
   const text = (s, x, yy, { size = 13, bold, head, color = C.ink, align = 'right', dir = 'rtl' } = {}) => {
     font(size, bold, head); g.fillStyle = color; g.textAlign = align; g.direction = dir; g.fillText(s, x, yy); return g.measureText(s).width;
   };
@@ -36,17 +36,17 @@ async function drawCard(c) {
     g.fillStyle = C.bar; g.fillRect(0, 0, w, 62);
     g.fillStyle = C.gold; g.fillRect(0, 62, w, 3);
     text('كارت متابعة زراعة', R, 39, { size: 19, bold: true, head: true, color: '#fff' });
-    // Logo, same shapes as src/icon.svg
-    g.save(); g.translate(L, 11); g.scale(.1, .1); g.translate(-148, -66);
-    g.fillStyle = '#f1f7f5';
-    g.fill(new Path2D('M256 84C226 66 160 62 148 116C140 156 160 196 178 226H334C352 196 372 156 364 116C352 62 286 66 256 84z'));
-    g.fill(new Path2D('M200 278L312 278L308 306H204zM206 322H306L301 350H211zM214 366H298L291 394H221zM225 410H287Q274 446 256 446T225 410z'));
-    g.fillStyle = '#d3a652'; g.fillRect(212, 240, 88, 22);
+    // Logo, same shapes as src/mark.svg
+    g.save(); g.translate(L + 20, 31); g.scale(.105, .105); g.lineWidth = 26;
+    for (let i = 0; i < 7; i++) { g.strokeStyle = i > 4 ? '#536b3a' : C.gold; g.beginPath(); g.arc(0, 0, 170, (-90 + i * 360 / 7 + 5.5) * Math.PI / 180, (-90 + (i + 1) * 360 / 7 - 5.5) * Math.PI / 180); g.stroke(); }
+    g.fillStyle = '#fff';
+    g.fill(new Path2D('M0-98C-18-114-62-114-66-76C-69-52-56-32-48-16H48C56-32 69-52 66-76C62-114 18-114 0-98zM-42 20H42L39 42H-39zM-37 54H37L33 76H-33zM-31 88H31Q20 118 0 118T-31 88z'));
+    g.fillStyle = C.gold; g.fillRect(-30, -8, 60, 19);
     g.restore();
     const name = { size: 13, bold: true, head: true, color: '#fff', align: 'left', dir: 'ltr' };
-    const n = text('Implant', L + 30, 30, name);
-    text('Log', L + 30 + n, 30, { ...name, color: '#d3a652' });
-    text(longDate(today()), L + 30, 48, { size: 11, color: '#c5d8d5', align: 'left' });
+    const n = text('Implant', L + 50, 30, name);
+    text('Log', L + 50 + n, 30, { ...name, color: C.gold });
+    text(longDate(today()), L + 50, 48, { size: 11, color: '#d0dec7', align: 'left' });
     pages.push(cv); y = 98;
     if (pages.length > 1) { text(c.patientName + ' (تابع)', R, y, { size: 13, bold: true }); y += 26; }
   }
@@ -79,7 +79,7 @@ async function drawCard(c) {
     CARD.steps.forEach(k => {
       need(32);
       const s = STEPS.find(z => z.key === k), d = t.timeline[k], done = t.done[k];
-      g.beginPath(); g.arc(R - 9, y - 5, 8, 0, 7); g.lineWidth = 1.5; g.strokeStyle = done === 'bad' ? C.rose : done ? C.brand : '#a9bbb8'; g.stroke();
+      g.beginPath(); g.arc(R - 9, y - 5, 8, 0, 7); g.lineWidth = 1.5; g.strokeStyle = done === 'bad' ? C.rose : done ? C.brand : '#b3c2a8'; g.stroke();
       if (done) {
         g.fillStyle = done === 'bad' ? C.rose : C.brand; g.fill(); g.beginPath();
         if (done === 'bad') { g.moveTo(R - 12, y - 8); g.lineTo(R - 6, y - 2); g.moveTo(R - 6, y - 8); g.lineTo(R - 12, y - 2); }

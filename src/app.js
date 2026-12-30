@@ -284,7 +284,7 @@ function commit(change) {
 }
 window.addEventListener('storage', e => {
   if (e.key !== KEY || !e.newValue) return;
-  try { state = parseState(e.newValue); render(); if ($('settingsDlg').open) renderSettings(); } catch (_) {}
+  try { state = parseState(e.newValue); render(); if (view === 'settings') renderSettings(); } catch (_) {}
 });
 
 /* ---------- toast and dialogs ---------- */
@@ -357,64 +357,18 @@ function matches(c, q) {
     return String(i.num) === s || norm(i.system).includes(n) || (s && (Q.key + i.tooth).includes(s)) || (i.tooth + Q.key) === s || norm(Q.name).includes(n);
   });
 }
-const kpi = (label, v, alert) => `<div class="kpi ${alert && v ? 'alert' : ''}"><div class="num">${v}</div><span>${label}</span></div>`;
-
-function trackHTML(c, t, many) {
-  const now = today();
-  const next = STEPS.find(s => !t.done[s.key] && t.timeline[s.key]);
-  const nd = next && t.timeline[next.key];
-  const cls = !nd || t.done.crown ? '' : nd < now ? 'late' : nd === now ? 'today' : '';
-  const head = t.done.crown ? '<b>تم التركيب النهائي</b>'
-    : waiting(t) ? '<b>مستنية ميعاد إعادة الزراعة</b>'
-    : next ? `<span>الجاي: <b>${next.label}</b>، ${longDate(nd)}</span><b>${relDay(nd)}</b>` : '<span>مفيش مواعيد متسجلة</span>';
-  return `<div class="next ${cls}">${head}</div>
-    <div class="track" role="group" aria-label="مراحل ${many ? 'الزرعة ' + t.implants.map(i => '#' + i.num).join('، ') : 'الحالة'}">${STEPS.map(s => {
-      const d = t.timeline[s.key], done = t.done[s.key];
-      const st = done === 'bad' ? 'bad' : done ? 'done' : t.done.crown || !d ? '' : d < now ? 'late' : d === now ? 'today' : '';
-      return `<button type="button" class="step ${st}" data-act="step" data-id="${esc(c.id)}" data-track="${esc(t.id)}" data-step="${s.key}" aria-label="${s.label}، ${longDate(d)}، ${markWord(done)}" title="${s.label}، ${longDate(d)}"><span class="dot">${done === 'bad' ? CROSS : CHECK}</span>${s.short}<small>${shortDate(d)}</small></button>`;
-    }).join('')}</div>`;
-}
 function failureLine(f, n, when) {
   return `<div><b>فشل${n ? ' ' + n : ''}:</b> ${f.removalDate ? 'اتشالت ' + longDate(f.removalDate) : 'تاريخ الإزالة مش متسجل'}${f.reason ? `، السبب: ${esc(f.reason)}` : ''}${f.previousPlacement ? `، كانت متحطة ${longDate(f.previousPlacement)}` : ''}${f.system ? ` <span class="ltr">(${esc(f.system)} ${esc(sizeText(f))})</span>` : ''}${when ? ` <span class="ltr">${TIMING[when]}</span>` : ''}</div>`;
-}
-function implantHTML(c, i) {
-  const loc = i.abutmentLocation;
-  return `<div class="implant">${palmer(i)}<b>#${i.num}</b><span class="ltr">${esc(i.system || '-')} ${esc(sizeText(i))}</span><i class="brk"></i>
-    ${timingOf(c, i) ? `<span class="tag ltr">${TIMING[timingOf(c, i)]}</span>` : ''}<span class="tag ${loc === 'في العيادة' ? '' : loc === 'لم يصل' ? 'rose' : 'gold'}">Abutment ${esc(loc)}</span>
-    <button type="button" class="btn sm danger" data-act="fail" data-id="${esc(c.id)}" data-num="${i.num}">تسجيل فشل</button>${noteOf(c, i) ? `<p class="inote">${esc(noteOf(c, i))}</p>` : ''}</div>`;
-}
-function cardHTML(c) {
-  const ts = tracksOf(c), tel = telOf(c.patientPhone), wa = waOf(c.patientPhone);
-  return `<article class="card" id="case-${esc(c.id)}">
-    <div class="card-top"><div><h3>${esc(c.patientName)}</h3><div class="muted">${esc(c.clinicName || '-')}</div></div>
-      <div class="chips">${isComplete(c) ? '<span class="tag full">مكتملة</span>' : ''}${hasFailure(c) ? '<span class="tag rose">فشل / إعادة</span>' : ''}</div></div>
-    ${c.patientPhone ? `<div class="contact"><span class="ltr">${esc(c.patientPhone)}</span>${tel ? `<a href="tel:${esc(tel)}">اتصال</a>` : ''}${wa ? `<a href="${esc(wa)}" target="_blank" rel="noopener noreferrer">واتساب</a>` : ''}</div>` : ''}
-    ${ts.map(t => `<div class="group">${t.implants.map(i => implantHTML(c, i)).join('')}${trackHTML(c, t, ts.length > 1)}
-      ${t.implants.some(i => i.failures.length) ? `<div class="fails">${t.implants.flatMap(i => i.failures.map((f, n) => failureLine(f, n + 1, timingOf(c, i, n)))).join('')}</div>` : ''}</div>`).join('')}
-    ${c.legacyFailure ? `<div class="fails">${failureLine(c.legacyFailure, '')}<div>الفشل ده جاي من النسخة القديمة. حصل في أنهي زرعة؟</div><div class="chips">${c.implants.map(i => `<button type="button" class="btn sm" data-act="assign" data-id="${esc(c.id)}" data-num="${i.num}">#${i.num}</button>`).join('')}</div></div>` : ''}
-    ${c.notes ? `<div class="muted inote">${c.implants.length > 1 ? 'على الحالة كلها: ' : ''}${esc(c.notes)}</div>` : ''}
-    <footer><button type="button" class="btn sm" data-act="edit" data-id="${esc(c.id)}">تعديل</button><button type="button" class="btn sm" data-act="card" data-id="${esc(c.id)}">طباعة / PDF</button><button type="button" class="btn sm danger" data-act="del" data-id="${esc(c.id)}">حذف</button></footer>
-  </article>`;
-}
-const openDays = new Set();
-function dayHTML(key, title, list, none) {
-  const max = 4, all = openDays.has(key), shown = all ? list : list.slice(0, max);
-  return `<div class="day ${key}"><h3><span>${title}</span><span>${list.length}</span></h3>
-    ${shown.map(d => `<div class="due"><button type="button" class="who" data-act="goto" data-id="${esc(d.c.id)}"><strong>${esc(d.c.patientName)}</strong><span class="muted">${d.s.label} ${d.t.implants.map(i => '#' + i.num).join(' ')}${key === 'today' ? '' : '، ' + relDay(d.date)}</span></button>
-      <button type="button" class="btn sm" data-act="step" data-id="${esc(d.c.id)}" data-track="${esc(d.t.id)}" data-step="${d.s.key}" aria-label="تم: ${d.s.label}، ${esc(d.c.patientName)}">تم</button></div>`).join('') || `<p class="muted none">${none}</p>`}
-    ${list.length > max ? `<button type="button" class="btn sm" data-act="more" data-key="${key}">${all ? 'عرض أقل' : `عرض الكل (${list.length})`}</button>` : ''}</div>`;
 }
 function render() {
   if (locked()) return;
   remember(state);
   if (view === 'calendar') renderCalendar();
+  if (openId) renderDetail();
   const now = today(), week = addDays(now, 7), cases = state.cases;
   const due = cases.flatMap(dueItems).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
   const late = due.filter(d => d.date < now), tod = due.filter(d => d.date === now), soon = due.filter(d => d.date > now && d.date <= week);
-  $('kpis').innerHTML = kpi('حالات', cases.length) + kpi('زرعات', cases.reduce((n, c) => n + c.implants.length, 0)) + kpi('مكتملة', cases.filter(isComplete).length)
-    + kpi('Abutment خارج العيادة', cases.reduce((n, c) => n + c.implants.filter(i => abutmentOut(c, i)).length, 0)) + kpi('حالات فشل / إعادة', cases.filter(hasFailure).length);
-  $('agenda').hidden = !cases.length;
-  $('agendaCols').innerHTML = dayHTML('late', 'متأخر', late, 'مفيش حاجة متأخرة.') + dayHTML('today', 'النهارده', tod, 'مفيش مواعيد النهارده.') + dayHTML('soon', 'السبع أيام الجاية', soon, 'مفيش مواعيد الأسبوع ده.');
+  renderHome(late, tod, soon);
 
   const sel = $('clinicFilter'), prev = sel.value;
   const names = clinicNames();
@@ -423,7 +377,7 @@ function render() {
   const q = $('search').value;
   const list = cases.filter(c => FILTERS[filter](c) && (!sel.value || c.clinicName === sel.value) && matches(c, q)).sort((a, b) => maxNum([b]) - maxNum([a])); // newest implant number first
   document.querySelectorAll('[data-filter]').forEach(b => b.setAttribute('aria-pressed', b.dataset.filter === filter));
-  $('cases').innerHTML = list.map(cardHTML).join('') || (cases.length
+  $('cases').innerHTML = list.map(rowHTML).join('') || (cases.length
     ? '<div class="empty"><h3>مفيش حالات بالبحث ده</h3><p>جرّب كلمة تانية أو شيل التصفية.</p><button type="button" class="btn" data-act="clear">عرض كل الحالات</button></div>'
     : session && !lastSync && syncState === 'busy' ? '<div class="empty"><h3>بنجيب حالاتك من الحساب</h3><p>ثواني وتظهر.</p></div>'
     : '<div class="empty"><h3>لسه مفيش حالات</h3><p>سجّل أول حالة، أو استورد نسخة JSON من الملف القديم.</p><button type="button" class="btn main" data-act="new">حالة جديدة</button> <button type="button" class="btn" data-act="import">استيراد JSON</button></div>');
@@ -433,7 +387,7 @@ function render() {
 const clinicNames = () => [...new Set([...state.clinics.map(c => c.name), ...state.cases.map(c => c.clinicName)].filter(Boolean))];
 function renderBanners() {
   const out = [], m = store.json(META, {});
-  if (CLOUD.demo) { $('banners').innerHTML = '<div class="banner"><p><b>نسخة تجريبية ببيانات وهمية.</b> جرّب براحتك، مفيش حاجة هنا بتوصل لحسابك ولا للموقع. الطباعة والتنزيل مقفولين هنا.</p><button type="button" class="btn sm" data-act="demo-reset">ابدأ من الأول</button></div>'; return; }
+  if (CLOUD.demo) { $('banners').innerHTML = '<div class="banner try"><p>نسخة تجربة</p><div class="chips"><button type="button" class="pill" data-act="demo-intro">الافتتاحية</button><button type="button" class="pill" data-act="demo-gate">شاشة الدخول</button><button type="button" class="pill" data-act="demo-reset">رجّع البيانات</button></div></div>'; return; }
   if (blocked || memoryOnly) out.push('<div class="banner bad" role="alert"><p><b>الحفظ مش شغال في المتصفح ده.</b> اللي بتكتبه هيضيع لما تقفل الصفحة. خد نسخة احتياطية دلوقتي.</p><button type="button" class="btn sm" data-act="backup">تنزيل نسخة</button></div>');
   if (store.get(BAD) !== null) out.push(`<div class="banner bad" role="alert"><p><b>البيانات المحفوظة كانت تالفة.</b> ${session ? 'هنرجّع آخر نسخة متزامنة من حسابك.' : state.cases.length ? 'رجّعنا آخر نسخة تلقائية سليمة، فراجع آخر تعديلاتك.' : 'مفيش نسخة تلقائية سليمة. لو معاك نسخة JSON استوردها.'} الأصل التالف متشال على جنب.</p><button type="button" class="btn sm" data-act="bad-save">تنزيل الأصل التالف</button><button type="button" class="btn sm" data-act="bad-drop">مسحه</button></div>`);
   const base = m.lastBackup || 0;
@@ -444,6 +398,7 @@ function renderBanners() {
 const findCase = (s, id) => s.cases.find(c => c.id === id);
 function toggleStep(id, track, step) {
   const want = nextMark(step, tracksOf(findCase(state, id) || { implants: [] }).find(t => t.id === track)?.done[step]);
+  justNow = want && `${id}|${track}|${step}`; vib(want ? 12 : 5);
   const ok = commit(s => {
     const c = findCase(s, id), t = c && tracksOf(c).find(x => x.id === track);
     if (!t) return false;
@@ -549,7 +504,7 @@ function openCase(id, ev) {
   removedDraft = new Map();
   if (ev) { $('patientName').value = ev.title; $('patientPhone').value = ev.phone; }
   setShared(c ? c.timeline : ev ? timelineFrom(ev.date) : emptyTimeline());
-  renderChart(); renderDraft();
+  renderChart(); renderDraft(); setPane(ev ? 1 : 0, true);
   forms.caseDlg.open();
 }
 async function saveCase(e) {
@@ -598,7 +553,7 @@ async function saveCase(e) {
   if (draft.length > (before ? before.implants.length : 0)) cheer('money');
 }
 $('caseForm').addEventListener('submit', saveCase);
-$('chart').addEventListener('click', e => { const b = e.target.closest('.tooth'); if (b) toggleTooth(b.dataset.quad, +b.dataset.tooth); });
+$('chart').addEventListener('click', e => { const b = e.target.closest('.tooth'); if (!b) return; vib(8); const { quad, tooth } = b.dataset; toggleTooth(quad, +tooth); const now = $('chart').querySelector(`[data-quad=${quad}][data-tooth="${tooth}"]`); now.classList.add('just'); now.focus({ preventScroll: true }); });
 $('caseForm').addEventListener('change', e => {
   const t = e.target, d = draft[t.dataset.i];
   if (t.dataset.step === 'placement') return placementChanged(t.dataset.scope, false);
@@ -693,8 +648,10 @@ $('failForm').addEventListener('submit', e => {
 let tab = 'data', clinicEdit = null;
 /* Themes: the colours live in style.css under [data-skin=<id>]; `bar` is the phone's status bar. */
 const SKINS = [
-  { id: 'classic', name: 'الأساسي', bar: '#0b3533', swatch: ['#0b3533', '#0e4a47', '#c79a45', '#eef2f1'] },
-  { id: 'ramadan', name: 'رمضان', bar: '#1e1a4a', swatch: ['#1e1a4a', '#463a92', '#e2bd6a', '#d9574f'] }
+  { id: 'olive', name: 'زيتوني', bar: '#23381f', swatch: ['#23381f', '#cdf25a', '#f3f7ef', '#ffffff'] },
+  { id: 'plum', name: 'توتي', bar: '#4a1942', swatch: ['#4a1942', '#ffad85', '#faf3f7', '#ffffff'] },
+  { id: 'graphite', name: 'جرافيت', bar: '#1f2126', swatch: ['#1f2126', '#9bd9ff', '#f4f5f7', '#ffffff'] },
+  { id: 'ramadan', name: 'رمضان', bar: '#2a1f6b', swatch: ['#2a1f6b', '#e2bd6a', '#d9574f', '#ffffff'] }
 ];
 function applySkin() {
   const s = SKINS.find(x => x.id === store.get(SKIN)) || SKINS[0];
@@ -805,28 +762,24 @@ $('importFile').addEventListener('change', async e => {
   try { next = parseState(await f.text()); } catch (_) { return toast('الملف ده مش نسخة JSON سليمة من التطبيق'); }
   if (!(await ask(`الملف فيه ${next.cases.length} حالة و${next.clinics.length} عيادة و${next.events.length} ميعاد. هيحل محل بياناتك الحالية (${state.cases.length} حالة)، والحالية هتتحفظ كنسخة تلقائية.`, { title: 'استيراد نسخة', ok: 'استيراد' }))) return;
   replaceAll(next);
-  if ($('settingsDlg').open) renderSettings();
+  if (view === 'settings') renderSettings();
   toast('النسخة اتستوردت');
 });
 
 /*CARD*/
 /*CALENDAR*/
+/*UI*/
 /*SYNC*/
 /* ---------- actions ---------- */
 let installEvent = null;
 const acts = {
-  ...calendarActs,
+  ...calendarActs, ...uiActs,
   new: () => openCase(null),
   edit: d => openCase(d.id),
   fail: d => openFailure(d.id, +d.num),
   step: d => toggleStep(d.id, d.track, d.step),
   more: d => { openDays.has(d.key) ? openDays.delete(d.key) : openDays.add(d.key); render(); },
   clear: () => { filter = 'all'; $('search').value = ''; $('clinicFilter').value = ''; render(); },
-  goto: d => {
-    if (!$('case-' + d.id)) acts.clear();
-    const el = $('case-' + d.id);
-    el.scrollIntoView({ block: 'center' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1600);
-  },
   async del(d) {
     const c = findCase(state, d.id);
     if (await ask(`حذف حالة "${c.patientName}" وكل زرعاتها؟`, { title: 'حذف حالة', ok: 'حذف', danger: true })) { takeSnapshot(true); commit(s => { s.cases = s.cases.filter(x => x.id !== d.id); }); toast('الحالة اتحذفت. تقدر ترجّعها من النسخ التلقائية في الإعدادات'); }
@@ -841,8 +794,7 @@ const acts = {
   'card-print': printCard,
   'card-pdf': () => { download(card.file, card.file.name); toast('ملف الـ PDF اتنزّل'); },
   'card-share': async () => { try { await navigator.share({ files: [card.file] }); } catch (_) {} },
-  settings: () => { clinicEdit = null; renderSettings(); $('settingsDlg').showModal(); },
-  'close-settings': () => $('settingsDlg').close(),
+  settings: () => setView('settings'),
   'close-case': () => forms.caseDlg.tryClose(),
   'close-fail': () => forms.failDlg.tryClose(),
   backup: () => { download(new Blob([backupText()], { type: 'application/json' }), backupName()); markBackup(); toast('النسخة اتنزّلت، احفظها بره الجهاز'); },
@@ -850,10 +802,12 @@ const acts = {
   import: () => $('importFile').click(),
   csv,
   'bad-save': () => download(new Blob([store.get(BAD) || ''], { type: 'text/plain' }), 'implants-damaged.txt'),
+  'demo-intro': () => playIntro(),
+  'demo-gate': () => demoGate(true),
   'demo-reset': () => { knownEvents = knownWeek = knownNotes = knownTiming = null; [KEY, SNAP, META].forEach(k => store.del(k)); state = normalize(CLOUD.demo()); render(); toast('رجعت البيانات الوهمية زي ما كانت'); },
   'bad-drop': async () => { if (await ask('مسح الأصل التالف نهائي؟ نزّله الأول لو فيه حاجة محتاجها.', { ok: 'مسح', danger: true })) { store.del(BAD); renderBanners(); } },
   install: async () => { const e = installEvent; installEvent = null; await e.prompt(); renderSettings(); },
-  skin: d => { store.set(SKIN, d.skin); applySkin(); renderSettings(); },
+  skin: d => { store.set(SKIN, d.skin); applySkin(); renderSettings(); renderBanners(); },
   pal: d => { pal.muted = !d.on; store.set(PAL, d.on ? 'on' : 'off'); renderSettings(); palStart(); },
   mode: d => { if ((document.documentElement.dataset.theme === 'dark') !== (d.mode === 'dark')) acts.theme(); renderSettings(); },
   theme: () => { const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = t; store.set(THEME, t); }
@@ -861,8 +815,9 @@ const acts = {
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-act],[data-filter],[data-tab]');
   if (!b) return;
-  if (b.dataset.filter) { filter = b.dataset.filter; return render(); }
+  if (b.dataset.filter) { filter = b.dataset.filter; render(); $('casesView').classList.add('enter'); clearTimeout(setView.t); setView.t = setTimeout(() => $('casesView').classList.remove('enter'), 900); return; }
   if (b.dataset.tab) { tab = b.dataset.tab; clinicEdit = null; return renderSettings(); }
+  if (b.dataset.act !== 'add' && document.body.classList.contains('adding')) adding(false);
   const sa = settingsActs[b.dataset.act];
   if (sa) {
     const top = $('settingsBody').scrollTop;
@@ -878,15 +833,15 @@ document.addEventListener('click', async e => {
   if (cell) document.querySelector(`.cell[data-day="${cell}"]`)?.focus({ preventScroll: true });
   if (focus) [...document.querySelectorAll('.step')].find(x => x.dataset.id === focus[0] && x.dataset.track === focus[1] && x.dataset.step === focus[2])?.focus({ preventScroll: true });
 });
-$('settingsDlg').addEventListener('mousedown', e => { if (e.target === $('settingsDlg')) $('settingsDlg').close(); });
 $('search').addEventListener('input', render);
 $('clinicFilter').addEventListener('change', render);
 let day = today();
 document.addEventListener('visibilitychange', () => { if (!document.hidden && day !== today()) { day = today(); render(); } });
 
-window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvent = e; if ($('settingsDlg').open) renderSettings(); });
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvent = e; if (view === 'settings') renderSettings(); });
 if (!CLOUD.demo && 'serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('./sw.js').catch(() => {});
 if (session) syncState = 'busy';
-showGate();
+showScreen(); adding(false);
+showGate(); countUp(); $('homeView').classList.add('enter'); setTimeout(() => $('homeView').classList.remove('enter'), 1100);
 if (session) sync().then(render);
 })();

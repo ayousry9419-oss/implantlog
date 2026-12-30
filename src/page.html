@@ -6,72 +6,87 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data: blob:; connect-src 'self' /*CONNECT*/; form-action 'none'">
 <title>ImplantLog</title>
 <meta name="description" content="متابعة حالات زراعة الأسنان بنظام Palmer">
-<meta name="theme-color" content="#0b3533">
+<meta name="theme-color" content="#23381f">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="ImplantLog">
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" href="./icons/icon-192.png">
 <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
-<script>(function(){var t;try{t=localStorage.getItem('dental_palmer_tracker_v3_theme');document.documentElement.dataset.skin=localStorage.getItem('dental_palmer_tracker_v3_skin')||'classic'}catch(e){}document.documentElement.dataset.theme=t||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light')})()</script>
+<script>(function(){var t;try{t=localStorage.getItem('dental_palmer_tracker_v3_theme');document.documentElement.dataset.skin=localStorage.getItem('dental_palmer_tracker_v3_skin')||'olive'}catch(e){}document.documentElement.dataset.theme=t||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light')})()</script>
 <style>/*FONTS*/
 /*CSS*/</style>
 </head>
 <body>
-<header class="bar"><div class="wrap">
-  <svg class="mark" viewBox="136 60 240 396" aria-hidden="true"><path d="M256 84C226 66 160 62 148 116C140 156 160 196 178 226H334C352 196 372 156 364 116C352 62 286 66 256 84z" fill="#f1f7f5"/><rect x="212" y="240" width="88" height="22" rx="6" fill="#d3a652"/><g transform="translate(256 0)" fill="#f1f7f5"><path d="M-56 278L56 278L52 306H-52z"/><path d="M-50 322H50L45 350H-45z"/><path d="M-42 366H42L35 394H-35z"/><path d="M-31 410H31Q18 446 0 446T-31 410z"/></g></svg>
-  <div style="flex:1"><h1><span class="ltr">Implant<span class="log">Log</span></span></h1><p>سجل حالات الزراعة من الوضع للتركيب</p><p id="syncLine" role="status" hidden></p></div>
-  <button type="button" class="btn icon" data-act="theme" aria-label="تبديل الوضع الفاتح والداكن"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.500 10.500z"/></svg></button>
-  <button type="button" class="btn app-only" data-act="settings">الإعدادات</button>
-</div></header>
-<section class="gate wrap" id="gate" hidden><form id="loginForm" novalidate>
-  <h2>تسجيل الدخول</h2>
+<div class="intro" id="intro" aria-hidden="true"><!--MARK--><b class="ltr">Implant<span class="log">Log</span></b></div>
+<section class="gate" id="gate" hidden><div class="hail"><!--MARK--><h1><span class="ltr">Implant<span class="log">Log</span></span></h1></div>
+<form id="loginForm" novalidate><div class="pal wave" id="gatePal" aria-hidden="true"><div class="fig"></div></div>
+  <h2>أهلا يا دكتور</h2>
   <label class="f">اسم المستخدم<input class="field" id="loginEmail" type="text" dir="ltr" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
   <label class="f">الباسوورد<input class="field" id="loginPass" type="password" dir="ltr" autocomplete="current-password"></label>
   <p id="loginMsg" role="alert"></p>
   <button type="submit" class="btn main" id="loginBtn">دخول</button>
-  <button type="button" class="btn" id="forgot">نسيت الباسوورد</button>
+  <button type="button" class="btn quiet" id="forgot">نسيت الباسوورد</button>
 </form></section>
-<main class="wrap" id="appMain">
-  <section class="kpis" id="kpis" aria-label="ملخص"></section>
-  <div id="banners"></div>
-  <nav class="chips views" aria-label="الشاشات"><button type="button" class="pill" data-act="view" data-view="cases" aria-pressed="true">الحالات</button><button type="button" class="pill" data-act="view" data-view="calendar" aria-pressed="false">الكالندر</button></nav>
-  <div id="calView" hidden></div>
-  <div id="casesView">
-  <section class="agenda" id="agenda"><h2>المواعيد</h2><div class="agenda-cols" id="agendaCols"></div></section>
-  <div class="list-head">
-    <h2>الحالات</h2>
-    <input id="search" type="search" placeholder="اسم، تليفون، #3، UR5" aria-label="بحث في الحالات">
-    <select id="clinicFilter" aria-label="العيادة"></select>
-    <div class="chips filters" role="group" aria-label="تصفية الحالات">
-      <button type="button" class="pill" data-filter="all">الكل</button>
-      <button type="button" class="pill" data-filter="due">متأخر والنهارده</button>
-      <button type="button" class="pill" data-filter="fail">فشل / إعادة</button>
-      <button type="button" class="pill" data-filter="abut">Abutment خارج العيادة</button>
-      <button type="button" class="pill" data-filter="done">مكتملة</button>
+<main id="appMain">
+  <section class="screen" id="homeView" aria-label="الرئيسية">
+    <div class="field-top"><div class="wrap">
+      <header class="top"><!--MARK--><div class="txt"><h1><span class="ltr">Implant<span class="log">Log</span></span></h1><p id="syncLine" role="status" hidden></p></div>
+        <button type="button" class="round" data-act="theme" aria-label="تبديل الوضع الفاتح والداكن"><svg class="ico moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z"/></svg></button></header>
+      <div class="hello"><h2 id="greet"></h2><p id="todayText"></p></div>
+      <div id="totals"></div></div></div>
+    <div class="wrap after">
+      <div id="banners"></div>
+      <section id="agenda" aria-label="المتابعات"><div class="seg" id="agendaTabs" role="group" aria-label="المتابعات"></div><div id="agendaCols"></div></section>
+      <section class="stats" id="kpis" aria-label="ملخص"></section>
     </div>
-  </div>
-  <section class="cases" id="cases" aria-label="الحالات"></section>
-  </div>
+  </section>
+  <section class="screen wrap" id="casesView" aria-label="الحالات" hidden>
+    <h1 class="title">الحالات</h1>
+    <div class="find"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.500"/><path d="M16 16l4.500 4.500"/></svg><input id="search" type="search" placeholder="اسم، تليفون، #3، UR5" aria-label="بحث في الحالات"><select id="clinicFilter" aria-label="العيادة"></select></div>
+    <div class="filters" role="group" aria-label="تصفية الحالات">
+      <button type="button" class="pill" data-filter="all">الكل</button><button type="button" class="pill" data-filter="due">متأخر والنهارده</button><button type="button" class="pill" data-filter="fail">فشل / إعادة</button><button type="button" class="pill" data-filter="abut">Abutment خارج العيادة</button><button type="button" class="pill" data-filter="done">مكتملة</button></div>
+    <section class="cases" id="cases" aria-label="قائمة الحالات"></section>
+  </section>
+  <section class="screen wrap" id="calView" aria-label="الكالندر" hidden></section>
+  <section class="screen wrap" id="setView" aria-label="الإعدادات" hidden>
+    <h1 class="title">الإعدادات</h1>
+    <div class="filters" role="tablist"><button type="button" role="tab" class="pill" data-tab="data">البيانات</button><button type="button" role="tab" class="pill" data-tab="systems">أنظمة الزرعات</button><button type="button" role="tab" class="pill" data-tab="clinics">العيادات</button><button type="button" role="tab" class="pill" data-tab="hours">ساعات الشغل</button><button type="button" role="tab" class="pill" data-tab="look">الثيمات</button></div>
+    <div id="settingsBody"></div>
+  </section>
 </main>
-<button type="button" class="btn main fab app-only" id="fab" data-act="new">حالة جديدة</button>
+<div class="scrim app-only" data-act="add-close"></div>
+<div class="add app-only" id="addMenu" role="group" aria-label="إضافة">
+  <button type="button" data-act="new"><span>حالة جديدة</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6C9.500 4 5 4.200 5 8c0 2.500 1.500 4 2 6h10c.5-2 2-3.500 2-6 0-3.800-4.500-4-7-2zM9.500 17h5M10.500 20h3"/></svg></button>
+  <button type="button" data-act="ev-new"><span>ميعاد زراعة</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v13H4zM4 11h16M8 4v4M16 4v4M12 13.500v4M10 15.500h4"/></svg></button>
+  <button type="button" data-act="ev-new" data-kind="busy"><span>وقت مشغول</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.500"/><path d="M12 7.500V12l3 2"/></svg></button>
+</div>
+<nav id="nav" class="app-only" aria-label="الشاشات"><i class="blob"></i>
+  <button type="button" data-act="view" data-view="home"><svg class="ico i-home" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9H4z"/><path class="door" d="M10 20v-6h4v6"/></svg>الرئيسية</button>
+  <button type="button" data-act="view" data-view="cases"><svg class="ico i-cases" viewBox="0 0 24 24" aria-hidden="true"><path class="up" d="M7 4h10"/><path d="M4 9h16v11H4z"/><path class="ln" d="M8 14.500h8"/></svg>الحالات</button>
+  <button type="button" id="fab" data-act="add" aria-label="إضافة" aria-expanded="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+  <button type="button" data-act="view" data-view="calendar"><svg class="ico i-cal" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM8 3.500v4M16 3.500v4"/><path class="pg" d="M4 11h16"/><circle class="pt" cx="12" cy="15.500" r="1.800"/></svg>الكالندر</button>
+  <button type="button" data-act="view" data-view="settings"><svg class="ico i-set" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16M4 16h16"/><circle class="k1" cx="9" cy="8" r="2.600"/><circle class="k2" cx="15" cy="16" r="2.600"/></svg>الإعدادات</button>
+</nav>
+<dialog class="page" id="caseView" aria-label="الحالة"></dialog>
 <input type="file" id="importFile" accept="application/json,.json" hidden>
 
 <dialog id="caseDlg" aria-labelledby="caseTitle"><form id="caseForm" novalidate>
   <div class="d-head"><h2 id="caseTitle"></h2></div>
+  <div class="parts"><button type="button" data-act="pane" data-n="0">المريض</button><button type="button" data-act="pane" data-n="1">الزرعات</button><button type="button" data-act="pane" data-n="2">المواعيد</button></div>
   <div class="d-body">
-    <div class="grid3">
+    <div class="pane"><div class="grid3">
       <label class="f wide">اسم المريض<input class="field" id="patientName" autocomplete="off"></label>
       <label class="f">التليفون<input class="field" id="patientPhone" type="tel" dir="ltr" autocomplete="off" placeholder="01XXXXXXXXX"></label>
       <label class="f">العيادة<select class="field" id="clinicPick"></select></label>
       <label class="f wide" id="clinicNew" hidden>اسم العيادة الجديدة<input class="field" id="clinicName" autocomplete="off"></label>
     </div>
-    <div class="block"><h3>الأسنان</h3><div class="chart" id="chart"></div><div id="draft"></div></div>
+    </div><div class="pane" hidden><div class="chart" id="chart"></div><div id="draft"></div></div><div class="pane" hidden>
     <div class="block" id="sharedBlock"><h3>المواعيد</h3><div class="grid3" id="sharedDates"></div>
       <button type="button" class="btn sm" id="recalc" style="margin-top:12px">إعادة حساب كل المواعيد</button></div>
-    <div class="block" id="oldNote" hidden><label class="f">ملاحظات قديمة على الحالة كلها<textarea class="field" id="notes" rows="3"></textarea></label><p class="muted">انقلها للزرعة بتاعتها، أو سيبها زي ما هي.</p><div class="chips" id="oldNoteTo"></div></div>
+    <div class="block" id="oldNote" hidden><label class="f">ملاحظات قديمة على الحالة كلها<textarea class="field" id="notes" rows="3"></textarea></label><p class="muted">انقلها للزرعة بتاعتها، أو سيبها زي ما هي.</p><div class="chips" id="oldNoteTo"></div></div></div>
   </div>
-  <div class="d-foot"><button type="button" class="btn" data-act="close-case">إلغاء</button><button type="submit" class="btn main">حفظ الحالة</button></div>
+  <div class="d-foot"><button type="button" class="btn quiet" data-act="close-case">إلغاء</button><button type="button" class="btn" id="paneBack" data-act="pane-by" data-by="-1">السابق</button><button type="button" class="btn main" id="paneNext" data-act="pane-by" data-by="1">التالي</button><button type="submit" class="btn main" id="caseSave">حفظ الحالة</button></div>
 </form></dialog>
 
 <dialog id="failDlg" class="small" aria-labelledby="failTitle"><form id="failForm" novalidate>
@@ -98,12 +113,6 @@
   <div class="d-head"><h2 id="cardTitle">كارت الحالة</h2><button type="button" class="btn sm" data-act="card-close">إغلاق</button></div>
   <div class="d-body" id="cardPages"></div>
   <div class="d-foot"><button type="button" class="btn" id="cardShare" data-act="card-share" hidden>مشاركة</button><button type="button" class="btn" data-act="card-pdf">تنزيل PDF</button><button type="button" class="btn main" data-act="card-print">طباعة</button></div>
-</dialog>
-
-<dialog id="settingsDlg" aria-labelledby="setTitle">
-  <div class="d-head"><h2 id="setTitle">الإعدادات</h2><button type="button" class="btn sm" data-act="close-settings">إغلاق</button></div>
-  <div class="d-head chips" role="tablist"><button type="button" role="tab" class="pill" data-tab="data">البيانات</button><button type="button" role="tab" class="pill" data-tab="systems">أنظمة الزرعات</button><button type="button" role="tab" class="pill" data-tab="clinics">العيادات</button><button type="button" role="tab" class="pill" data-tab="hours">ساعات الشغل</button><button type="button" role="tab" class="pill" data-tab="look">الثيمات</button></div>
-  <div class="d-body" id="settingsBody"></div>
 </dialog>
 
 <dialog id="evDlg" class="small" aria-labelledby="evHead"><form id="evForm" novalidate>

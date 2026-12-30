@@ -9,7 +9,7 @@ const clock = t => { const m = mins(t), h = Math.floor(m / 60); return `\u2067\u
 const span = (a, b) => `${clock(a)} لحد ${clock(b)}`;
 const lengthText = m => m < 60 ? `${m} دقيقة` : `${{ 60: 'ساعة', 120: 'ساعتين' }[m - m % 60] || `${Math.floor(m / 60)} ساعات`}${m % 60 === 30 ? ' ونص' : m % 60 ? ` و${m % 60} دقيقة` : ''}`;
 const monthFmt = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { month: 'long', year: 'numeric', timeZone: 'UTC' });
-let view = 'cases', calDay = today(), calMonth = today().slice(0, 7);
+let calDay = today(), calMonth = today().slice(0, 7);
 
 const occurs = (e, d) => !e.skip.includes(d) && (e.date === d || (e.repeat && d > e.date && dow(d) === dow(e.date) && (!e.until || d <= e.until)));
 const eventsOn = (d, except) => state.events.filter(e => e.id !== except && occurs(e, d)).sort((a, b) => (b.allDay - a.allDay) || (a.start < b.start ? -1 : a.start > b.start ? 1 : 0));
@@ -58,21 +58,13 @@ function renderCalendar() {
   const nf = nextFree(60);
   $('calView').innerHTML = `<div class="cal">
     <section class="month" aria-label="الشهر"><div class="month-head"><button type="button" class="btn icon" data-act="cal-move" data-by="-1" aria-label="الشهر اللي فات"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button><h2>${monthFmt.format(parseISO(first))}</h2><button type="button" class="btn icon" data-act="cal-move" data-by="1" aria-label="الشهر الجاي"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button></div>
-      <div class="grid7 names">${WEEK.map(k => `<span>${DAYS[k].replace('ال', '')}</span>`).join('')}</div><div class="grid7">${cells}</div>
+      <div class="grid7 names">${WEEK.map(k => `<span>${DAYS[k].replace('ال', '')}</span>`).join('')}</div><div class="grid7 days">${cells}</div>
       <div class="legend"><span><i class="im"></i>زراعة</span><span><i class="bz"></i>مشغول</span><span><i class="fu"></i>متابعة</span></div>
       <div class="chips cal-tools"><button type="button" class="btn sm" data-act="cal-today">النهارده</button>${nf ? `<button type="button" class="btn sm" data-act="cal-goto" data-day="${nf.d}">أقرب وقت متاح: ${nf.d === now ? 'النهارده' : `${DAYS[dow(nf.d)]} ${parseISO(nf.d).getUTCDate()}/${parseISO(nf.d).getUTCMonth() + 1}`} ${clock(nf.t)}</button>` : ''}<button type="button" class="btn sm" data-act="hours">ساعات الشغل</button></div></section>
     <section class="dayview" aria-label="مواعيد اليوم"><h2>${DAYS[dow(calDay)]}، ${longDate(calDay)}</h2>
       ${rows.map(r => r[1]).join('')}${why ? `<p class="muted">${why}</p>` : ''}${!rows.length && !why ? '<p class="muted">مفيش مواعيد في اليوم ده.</p>' : ''}
       <div class="chips"><button type="button" class="btn sm main" data-act="ev-new" data-day="${calDay}">ميعاد زراعة</button><button type="button" class="btn sm" data-act="ev-new" data-kind="busy" data-day="${calDay}">وقت مشغول</button></div>
       ${(due[calDay] || []).length ? `<h3>متابعات اليوم</h3>${due[calDay].map(x => `<div class="due"><button type="button" class="who" data-act="ev-open" data-id="${esc(x.c.id)}"><strong>${esc(x.c.patientName)}</strong><span class="muted">${x.s.label}، ${esc(x.c.clinicName)}</span></button></div>`).join('')}` : ''}</section></div>`;
-}
-function setView(v) {
-  view = v;
-  document.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-pressed', b.dataset.view === v));
-  $('casesView').hidden = v !== 'cases'; $('calView').hidden = v !== 'calendar';
-  $('fab').textContent = v === 'cases' ? 'حالة جديدة' : 'ميعاد جديد';
-  $('fab').dataset.act = v === 'cases' ? 'new' : 'ev-new';
-  render();
 }
 function gotoDay(d) { calDay = d; calMonth = d.slice(0, 7); renderCalendar(); }
 
@@ -201,13 +193,12 @@ settingsActs['hours-copy'] = async d => {
   if (await ask(`كل الأيام هتبقى زي ${DAYS[d.day]}: ${a.map(x => 'من ' + span(x.from, x.to)).join('، و')}، وأيام الإجازة هتفضل إجازة.`, { title: 'نسخ لكل الأيام', ok: 'انسخ' })) commit(s => { s.week = s.week.map(x => x.length ? clone(a) : x); });
 };
 const calendarActs = {
-  view: d => setView(d.view),
   'cal-day': d => gotoDay(d.day), 'cal-goto': d => gotoDay(d.day), 'cal-today': () => gotoDay(today()),
-  'cal-move': d => { const x = new Date(Date.UTC(+calMonth.slice(0, 4), +calMonth.slice(5) - 1 + +d.by, 1)); calMonth = x.toISOString().slice(0, 7); renderCalendar(); },
+  'cal-move': d => { const x = new Date(Date.UTC(+calMonth.slice(0, 4), +calMonth.slice(5) - 1 + +d.by, 1)); calMonth = x.toISOString().slice(0, 7); renderCalendar(); document.querySelector('.days').classList.add(+d.by > 0 ? 'from-next' : 'from-prev'); },
   'ev-new': d => openEvent(null, { day: d.day || calDay, kind: d.kind, start: d.start }),
   'ev-edit': d => openEvent(d.id, { day: d.day }),
-  'ev-open': d => { setView('cases'); acts.goto({ id: d.id }); },
+  'ev-open': d => openCaseView(d.id),
   'ev-case': d => { const e = state.events.find(x => x.id === d.id); if (e) openCase(null, e); },
   'close-ev': () => forms.evDlg.tryClose(),
-  hours: () => { tab = 'hours'; acts.settings(); }
+  hours: () => { tab = 'hours'; setView('settings'); }
 };

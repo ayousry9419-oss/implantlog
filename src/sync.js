@@ -156,7 +156,7 @@ async function syncOnce() {
     if (!store.set(BASE, JSON.stringify(base))) { store.del(SNAP); if (!store.set(BASE, JSON.stringify(base))) throw new CloudError('STORAGE'); }
     state = next; remember(next);
     if (moved.length) toast(`رقم زرعة اتكرر على جهاز تاني، فاتغير: ${moved.map(([a, b]) => `#${a} بقت #${b}`).join('، ')}`);
-    if (changed) { render(); if ($('settingsDlg').open) renderSettings(); }
+    if (changed) { render(); if (view === 'settings') renderSettings(); }
 
     const items = itemsOf(next), todo = [];
     items.forEach((v, k) => { if (!same(v, base.items[k]?.v)) todo.push({ k, v, rev: base.items[k]?.rev }); });
@@ -218,7 +218,7 @@ function showGate() {
   document.querySelectorAll('.app-only').forEach(e => { e.hidden = on; });
   if (on) {
     document.querySelectorAll('dialog[open]').forEach(d => { if (forms[d.id]) forms[d.id].leaving = true; d.close(); });
-    ['cases', 'agendaCols', 'kpis', 'banners', 'draft', 'settingsBody', 'calView', 'evSlots'].forEach(id => { $(id).innerHTML = ''; });
+    ['cases', 'agendaCols', 'kpis', 'totals', 'agendaTabs', 'banners', 'draft', 'settingsBody', 'calView', 'evSlots'].forEach(id => { $(id).innerHTML = ''; });
   } else render();
   palStart();
   setSync(syncState);
@@ -233,6 +233,7 @@ const AUTH_TEXT = [
 const authText = e => e instanceof CloudError ? (AUTH_TEXT.find(([r]) => r.test(e.code)) || [0, `الدخول ما نجحش (${e.code})`])[1] : 'مفيش اتصال بالنت. أول دخول على الجهاز محتاج نت';
 $('loginForm').addEventListener('submit', async e => {
   e.preventDefault();
+  if (CLOUD.demo) return demoGate(false);
   const user = $('loginEmail').value.trim(), email = toEmail(user), pass = $('loginPass').value, btn = $('loginBtn'), msg = $('loginMsg');
   if (!user || !pass) { msg.textContent = 'اكتب اسم المستخدم والباسوورد'; return; }
   if (!/^[^\s@]+@[^\s@]+$/.test(email) || /[^\x21-\x7e]/.test(email)) { msg.textContent = 'اسم المستخدم حروف إنجليزي وأرقام من غير مسافات'; return; }
@@ -248,7 +249,7 @@ $('loginForm').addEventListener('submit', async e => {
     store.set(SESSION, JSON.stringify(s));
     $('loginPass').value = '';
     syncState = 'busy';
-    showGate();
+    showGate(); playIntro();
     sync().then(render);
   } catch (err) { msg.textContent = authText(err); } finally { btn.disabled = false; }
 });
