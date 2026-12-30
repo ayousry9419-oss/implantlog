@@ -167,16 +167,25 @@ $('evSkip').onclick = () => {
 
 /* ---------- working hours (settings tab) ---------- */
 const shiftInput = (d, n, k, v) => `<input class="field" type="time" data-shift="${n}" data-end="${k}" value="${v}" aria-label="${DAYS[d]}، ${n ? 'الفترة التانية' : 'الفترة الأولى'}، ${k === 'from' ? 'من' : 'لحد'}">`;
+const shiftsBefore = {}; // a day's hours before it was marked off, so unticking brings them back
 const hoursHTML = () => `<h3>ساعات الشغل</h3><p class="muted">المواعيد المتاحة في الكالندر بتتحسب من هنا. أي تغيير بيتحفظ لوحده.</p>${WEEK.map(d => { const a = state.week[d]; return `<div class="row hday" data-hday="${d}">
-  <div class="row-head"><b>${DAYS[d]}</b><select class="field" data-shifts aria-label="فترات ${DAYS[d]}">${['إجازة', 'فترة واحدة', 'فترتين'].map((t, n) => `<option value="${n}" ${n === a.length ? 'selected' : ''}>${t}</option>`).join('')}</select><button type="button" class="btn sm" data-act="hours-copy" data-day="${d}">انسخه لكل الأيام</button></div>
+  <div class="row-head"><b>${DAYS[d]}</b><label class="dayoff"><input type="checkbox" data-off aria-label="${DAYS[d]} إجازة" ${a.length ? '' : 'checked'}>إجازة</label></div>
+  ${a.length ? `<div class="row-head"><select class="field" data-shifts aria-label="فترات ${DAYS[d]}">${['فترة واحدة', 'فترتين'].map((t, n) => `<option value="${n + 1}" ${n + 1 === a.length ? 'selected' : ''}>${t}</option>`).join('')}</select><button type="button" class="btn sm" data-act="hours-copy" data-day="${d}">انسخه لأيام الشغل</button></div>` : ''}
   ${a.map((x, n) => `<div class="shift"><span class="muted">${a.length > 1 ? (n ? 'التانية' : 'الأولى') : ''} من</span>${shiftInput(d, n, 'from', x.from)}<span class="muted">لحد</span>${shiftInput(d, n, 'to', x.to)}</div>`).join('')}<p class="hmsg" role="alert"></p></div>`; }).join('')}`;
 $('settingsBody').addEventListener('change', e => {
   const row = e.target.closest('[data-hday]');
   if (!row) return;
   const d = +row.dataset.hday, now = state.week[d];
+  if (e.target.matches('[data-off]')) {
+    if (e.target.checked) shiftsBefore[d] = now;
+    const next = e.target.checked ? [] : shiftsBefore[d] || state.week.find(a => a.length) || [{ from: '10:00', to: '22:00' }];
+    commit(s => { s.week[d] = clone(next); });
+    renderSettings();
+    return document.querySelector(`[data-hday="${d}"] [data-off]`).focus();
+  }
   if (e.target.matches('[data-shifts]')) {
-    const n = +e.target.value, one = now[0] || { from: '10:00', to: '22:00' };
-    const next = n === 0 ? [] : n === 1 ? [one] : one.to <= '18:00' ? [one, { from: '18:00', to: '22:00' }] : [{ from: '10:00', to: '14:00' }, { from: '18:00', to: '22:00' }];
+    const n = +e.target.value, one = now[0];
+    const next = n === 1 ? [one] : one.to <= '18:00' ? [one, { from: '18:00', to: '22:00' }] : [{ from: '10:00', to: '14:00' }, { from: '18:00', to: '22:00' }];
     commit(s => { s.week[d] = next; });
     renderSettings();
     return document.querySelector(`[data-hday="${d}"] [data-shifts]`).focus();
@@ -188,7 +197,7 @@ $('settingsBody').addEventListener('change', e => {
 });
 settingsActs['hours-copy'] = async d => {
   const a = state.week[d.day];
-  if (await ask(`كل الأيام هتبقى زي ${DAYS[d.day]}: ${a.length ? a.map(x => 'من ' + span(x.from, x.to)).join('، و') : 'إجازة'}.`, { title: 'نسخ لكل الأيام', ok: 'انسخ' })) commit(s => { s.week = s.week.map(() => clone(a)); });
+  if (await ask(`كل الأيام هتبقى زي ${DAYS[d.day]}: ${a.map(x => 'من ' + span(x.from, x.to)).join('، و')}، وأيام الإجازة هتفضل إجازة.`, { title: 'نسخ لكل الأيام', ok: 'انسخ' })) commit(s => { s.week = s.week.map(x => x.length ? clone(a) : x); });
 };
 const calendarActs = {
   view: d => setView(d.view),
