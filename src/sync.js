@@ -63,9 +63,9 @@ const HOURS = 'h:hours', WEEKLY = 'w:week';
 /* Calendar documents carry `evAt` instead of `at`: a device still running the version from before
    the calendar never receives them, so it cannot mistake them for cases. */
 const isCal = k => k === HOURS || k.startsWith('e:');
-// Per-day hours came later still, so they get a stamp of their own for the same reason.
-const stampOf = k => k === WEEKLY ? 'wkAt' : isCal(k) ? 'evAt' : 'at';
-const itemsOf = s => new Map([[SETTINGS, settingsOf(s)], [HOURS, s.hours], [WEEKLY, s.week], ...s.cases.map(c => ['c:' + c.id, c]), ...s.events.map(e => ['e:' + e.id, e])]);
+// Per-day hours, then notes per implant (`n:` + case id), came later still, so each gets a stamp of their own for the same reason.
+const stampOf = k => k.startsWith('n:') ? 'ntAt' : k === WEEKLY ? 'wkAt' : isCal(k) ? 'evAt' : 'at';
+const itemsOf = s => new Map([[SETTINGS, settingsOf(s)], [HOURS, s.hours], [WEEKLY, s.week], ...s.cases.map(c => ['c:' + c.id, c]), ...s.events.map(e => ['e:' + e.id, e]), ...Object.entries(s.notes).map(([id, v]) => ['n:' + id, v])]);
 const docId = k => 'k' + encodeURIComponent(k).replace(/\./g, '%2E');
 
 /* Applies what came from the account to `s`; returns the new state. */
@@ -88,7 +88,7 @@ function applyRemote(s, base, remote) {
   const pick = p => [...out].filter(([k]) => k.startsWith(p)).map(([, v]) => v), cases = pick('c:');
   const pos = c => { const n = order.indexOf(c.id); return n < 0 ? -1 : n; };
   cases.sort((a, b) => pos(a) - pos(b));
-  const next = normalize({ version: 3, ...out.get(SETTINGS), hours: out.get(HOURS), week: out.get(WEEKLY), events: pick('e:'), cases });
+  const next = normalize({ version: 3, ...out.get(SETTINGS), hours: out.get(HOURS), week: out.get(WEEKLY), events: pick('e:'), notes: Object.fromEntries([...out].filter(([k]) => k.startsWith('n:')).map(([k, v]) => [k.slice(2), v])), cases });
   // Two devices can hand out the same number while offline: the newcomer on this device moves on.
   const used = new Set(), moved = [];
   next.cases.forEach(c => c.implants.forEach(i => { if (!fresh.has(c.id + '|' + itemKey(i))) used.add(i.num); }));
@@ -103,8 +103,10 @@ function applyRemote(s, base, remote) {
 /* ---------- talking to Firestore ---------- */
 const dbRoot = () => `projects/${CLOUD.projectId}/databases/(default)/documents`;
 async function pull(b) {
+  // Notes first: a note must never arrive ahead of its case, or it would look like it belongs to none.
+  const n = await pullBy('ntAt', b.noteCursor);
   const [a, c, w] = await Promise.all([pullBy('at', b.cursor), pullBy('evAt', b.calCursor), pullBy('wkAt', b.weekCursor)]);
-  return { items: new Map([...a.items, ...c.items, ...w.items]), last: a.last, calLast: c.last, weekLast: w.last };
+  return { items: new Map([...a.items, ...c.items, ...w.items, ...n.items]), noteLast: n.last, last: a.last, calLast: c.last, weekLast: w.last };
 }
 async function pullBy(stamp, cursor) {
   // A little overlap, so a write that landed late on another device is never skipped.
@@ -146,12 +148,12 @@ async function syncOnce() {
     got.items.forEach((r, k) => { if (base.items[k]?.rev !== r.rev) news.set(k, r); });
     const { next, moved } = applyRemote(before, base.items, news);
     news.forEach((r, k) => { base.items[k] = { v: r.v, rev: r.rev }; });
-    base.cursor = got.last; base.calCursor = got.calLast; base.weekCursor = got.weekLast;
+    base.cursor = got.last; base.calCursor = got.calLast; base.weekCursor = got.weekLast; base.noteCursor = got.noteLast;
     // `events` is missing when a tab from before the calendar wrote last: write it back.
-    const changed = !same(next, before) || !/"events":\[/.test(store.get(KEY) || '') || !/"week":\[/.test(store.get(KEY) || '');
+    const changed = !same(next, before) || !/"events":\[/.test(store.get(KEY) || '') || !/"week":\[/.test(store.get(KEY) || '') || !/"notes":\{/.test(store.get(KEY) || '');
     if (changed && !store.set(KEY, JSON.stringify(next))) { store.del(SNAP); if (!store.set(KEY, JSON.stringify(next))) throw new CloudError('STORAGE'); }
     if (!store.set(BASE, JSON.stringify(base))) { store.del(SNAP); if (!store.set(BASE, JSON.stringify(base))) throw new CloudError('STORAGE'); }
-    state = next; knownEvents = next.events; knownWeek = next.week;
+    state = next; remember(next);
     if (moved.length) toast(`رقم زرعة اتكرر على جهاز تاني، فاتغير: ${moved.map(([a, b]) => `#${a} بقت #${b}`).join('، ')}`);
     if (changed) { render(); if ($('settingsDlg').open) renderSettings(); }
 
@@ -273,7 +275,7 @@ async function resetPassword(email, say) {
 $('forgot').onclick = () => resetPassword($('loginEmail').value.trim(), t => { $('loginMsg').textContent = t; });
 function wipeDevice() {
   [KEY, OLD_KEY, SNAP, BAD, META, BASE, SESSION].forEach(k => store.del(k));
-  state = defaults(); knownEvents = []; knownWeek = null;
+  state = defaults(); knownEvents = []; knownWeek = null; knownNotes = {};
 }
 async function signOut() {
   if (hasUnsynced()) await sync();

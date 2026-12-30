@@ -88,6 +88,7 @@ section.agenda{margin-top:26px}
 .contact{display:flex;gap:14px;align-items:center;font-size:.9rem;margin-top:3px;flex-wrap:wrap}
 .contact a{color:var(--brand);font-weight:600;text-underline-offset:4px;padding:5px 0}
 .implant{display:flex;flex-wrap:wrap;align-items:center;gap:4px 9px;font-size:.89rem}
+.inote{flex-basis:100%;margin:0;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--muted);font-size:.87rem}.implant .inote{padding-inline-start:10px;border-inline-start:2px solid var(--gold-line)}
 .implant .btn{margin-inline-start:auto}
 .implant+.implant{margin-top:8px}
 .palmer{direction:ltr;unicode-bidi:isolate;display:inline-grid;place-items:center;min-width:28px;height:27px;padding:0 7px;font:600 1rem/1 "Alexandria",sans-serif}

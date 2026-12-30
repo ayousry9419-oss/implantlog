@@ -73,7 +73,7 @@ async function drawCard(c) {
       text(quadOf(q).name, x - 12 - n - 10, y - 4, { size: 12, color: C.muted });
       text(`${i.system || '-'}   ${sizeText(i)}`, L, y - 4, { size: 13, bold: true, align: 'left', dir: 'ltr' });
       text(`مكان الـ Abutment: ${i.abutmentLocation}`, x - 12, y + 14, { size: 12, color: C.muted });
-      y += 48;
+      if (noteOf(c, i)) { y += 33; para('ملاحظات: ' + noteOf(c, i), { size: 12, inset: 42 }); y += 13; } else y += 48;
     });
     y -= 8;
     CARD.steps.forEach(k => {
@@ -105,7 +105,7 @@ async function drawCard(c) {
     y += 14;
   }
   if (c.legacyFailure) failure(c.legacyFailure, 'فشل مسجل من النسخة القديمة');
-  if (c.notes) { need(56); rule(y); y += 26; text('ملاحظات', R, y, { size: 13.5, bold: true }); y += 21; para(c.notes); }
+  if (c.notes) { need(56); rule(y); y += 26; text(c.implants.length > 1 ? 'ملاحظات على الحالة كلها' : 'ملاحظات', R, y, { size: 13.5, bold: true }); y += 21; para(c.notes); }
   if (pages.length > 1) pages.forEach((cv, k) => { g = cv.getContext('2d'); text(`${k + 1} / ${pages.length}`, w / 2, h - 16, { size: 11, color: C.muted, align: 'center', dir: 'ltr' }); });
   return pages.map(cv => cv.toDataURL('image/jpeg', 0.93));
 }
