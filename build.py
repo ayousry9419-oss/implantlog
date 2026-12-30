@@ -13,7 +13,7 @@ import sys
 cfg=open(sys.argv[2],encoding='utf-8').read() if len(sys.argv)>2 else R('config.js')
 OUT=sys.argv[1] if len(sys.argv)>1 else 'docs'
 CONNECT='https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com'
-html=R('page.html').replace('/*CONNECT*/',CONNECT if 'localhost' not in cfg else 'http://localhost:*').replace('/*FONTS*/',css).replace('/*CSS*/',R('style.css').replace('/*RAMADAN*/','data:image/svg+xml;base64,'+base64.b64encode(R('ramadan.svg').encode()).decode())).replace('/*JS*/',R('app.js').replace('/*CARD*/',R('card.js')).replace('/*CALENDAR*/',R('calendar.js')).replace('/*SYNC*/',R('sync.js')).replace('/*CONFIG*/',cfg))
+html=R('page.html').replace('/*CONNECT*/',CONNECT if 'localhost' not in cfg else 'http://localhost:*').replace('/*FONTS*/',css).replace('/*CSS*/',R('style.css').replace('/*RAMADAN*/','data:image/svg+xml;base64,'+base64.b64encode(R('ramadan.svg').encode()).decode())).replace('/*JS*/',R('app.js').replace('/*CARD*/',R('card.js')).replace('/*CALENDAR*/',R('calendar.js')).replace('/*MASCOT*/',R('mascot.js')).replace('/*SYNC*/',R('sync.js')).replace('/*CONFIG*/',cfg))
 os.makedirs(OUT+'/icons',exist_ok=True)
 open(OUT+'/index.html','w',encoding='utf-8').write(html)
 open(OUT+'/sw.js','w').write(R('sw.js').replace('__VERSION__',hashlib.sha256(html.encode()).hexdigest()[:10]))

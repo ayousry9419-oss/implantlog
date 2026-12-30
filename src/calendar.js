@@ -153,6 +153,7 @@ $('evForm').addEventListener('submit', async e => {
   forms.evDlg.close();
   gotoDay(old?.repeat && occurs(ev, evDay) ? evDay : date);
   if (!memoryOnly && !blocked) toast(busy ? 'الوقت المشغول اتحفظ' : 'الميعاد اتحفظ');
+  if (!busy && !old) cheer('wave', 'booked');
 });
 $('evDelete').onclick = async () => {
   const e = state.events.find(x => x.id === evId);

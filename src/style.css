@@ -238,6 +238,36 @@ i.im{background:var(--brand)}i.bz{background:#8b9a98}i.fu{border:1.5px solid var
 .skin[aria-pressed=true]{border-color:var(--brand)}
 .swatch{display:grid;grid-template-columns:2fr 1fr 1fr 1fr;height:52px;border-radius:8px;overflow:hidden;margin-bottom:8px}
 
+/* Mascot */
+.pal{position:fixed;inset:auto 10px calc(8px + env(safe-area-inset-bottom)) auto;width:132px;margin:0;padding:0;border:0;background:none;overflow:visible;pointer-events:none;color:var(--ink)}
+.pal[hidden]{display:none}
+.pal p{position:absolute;bottom:100%;right:0;width:max-content;max-width:230px;margin:0 0 4px;padding:8px 14px;border-radius:14px 14px 4px 14px;background:var(--surface);border:1.5px solid var(--gold-line);font-weight:600;box-shadow:0 8px 22px -8px rgba(0,0,0,.35)}
+.pal svg{display:block;width:100%;overflow:visible;filter:drop-shadow(0 0 1.5px #fff)}
+.pal .ln,.pal .limb,.pal .pop{fill:none;stroke:#12302f;stroke-width:4.5;stroke-linecap:round;stroke-linejoin:round}.pal .thin{stroke-width:3;opacity:.55}.pal .limb{stroke-width:6}
+.pal .edge,.pal .hand{stroke:#12302f;stroke-width:4.5}.pal .hand{fill:#fbfefd}.pal .pop{stroke:#d3a652}.pal .shade{fill:#000;opacity:.18}.pal .tear{fill:#6bb7dd}
+.pal i{position:absolute;left:50%;top:35%;width:9px;height:14px;border-radius:2px;opacity:0}
+.pal .arm{transform-origin:44px 116px}.pal .body{transform-origin:100px 210px}.pal .blink{transform-origin:100px 83px}
+@media(prefers-reduced-motion:no-preference){
+.pal svg{animation:pal-in .45s cubic-bezier(.2,1.5,.4,1) both}.pal p{animation:pal-say .3s .3s both}
+.pal .clapping{animation:pal-clap .3s .35s ease-in-out infinite alternate}.pal .pop{animation:pal-pop .6s .35s infinite}
+.pal .cheer{animation:pal-cheer .26s ease-in-out infinite alternate}.pal .waving{animation:pal-cheer .32s ease-in-out infinite alternate}
+.pal.clap .body{animation:pal-bob .6s .35s ease-in-out infinite}.pal.party .body{animation:pal-jump .62s .3s ease-in-out infinite}.pal.party .shade{animation:pal-shade .62s .3s ease-in-out infinite;transform-origin:100px 222px}
+.pal.sad .body{animation:pal-sway 1.500s ease-in-out infinite alternate}.pal .tear{animation:pal-tear 1.300s .4s infinite}.pal .blink{animation:pal-blink 2.200s infinite}
+.pal i{animation:pal-bits 2.600s var(--d) cubic-bezier(.15,.7,.4,1) both}
+}
+@keyframes pal-in{from{transform:translateY(130%)}}
+@keyframes pal-say{from{opacity:0;transform:translateY(8px) scale(.9)}}
+@keyframes pal-clap{from{transform:rotate(24deg)}to{transform:none}}
+@keyframes pal-pop{0%,40%{opacity:0}55%,80%{opacity:1}100%{opacity:0}}
+@keyframes pal-cheer{from{transform:rotate(-11deg)}to{transform:rotate(16deg)}}
+@keyframes pal-bob{50%{transform:scale(1.03,.96)}}
+@keyframes pal-jump{0%,100%{transform:scale(1.05,.93)}50%{transform:translateY(-24px) scale(.97,1.03)}}
+@keyframes pal-shade{50%{transform:scale(.65)}}
+@keyframes pal-sway{from{transform:rotate(-3deg)}to{transform:rotate(3deg)}}
+@keyframes pal-tear{0%{opacity:0}30%{opacity:1}100%{opacity:0;transform:translateY(26px)}}
+@keyframes pal-blink{0%,92%,100%{transform:none}96%{transform:scaleY(.1)}}
+@keyframes pal-bits{0%{opacity:1;transform:none}45%{opacity:1;transform:translate(var(--x),var(--y)) rotate(var(--r))}100%{opacity:0;transform:translate(var(--x),40px) rotate(calc(var(--r)*2))}}
+
 /* Ramadan: night sky bar under a street garland of flags, lanterns and crescents */
 :root[data-skin=ramadan]{
   --bg:#f2f0f7; --sunk:#f8f6fb; --ink:#221d4d; --muted:#676184; --line:#dedaea;

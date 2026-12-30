@@ -2,7 +2,7 @@
 'use strict';
 /*CONFIG*/
 const KEY = 'dental_palmer_tracker_v3', OLD_KEY = 'dental_palmer_tracker_pwa_v2';
-const SNAP = KEY + '_snapshots', BAD = KEY + '_damaged', META = KEY + '_meta', THEME = KEY + '_theme', SKIN = KEY + '_skin';
+const SNAP = KEY + '_snapshots', BAD = KEY + '_damaged', META = KEY + '_meta', THEME = KEY + '_theme', SKIN = KEY + '_skin', PAL = KEY + '_pal';
 const $ = id => document.getElementById(id);
 
 const QUADS = [
@@ -270,6 +270,7 @@ function toast(msg) {
   clearTimeout(toast.t);
   toast.t = setTimeout(() => { if (t.hidePopover) { try { t.hidePopover(); } catch (_) {} } t.hidden = true; }, 3500);
 }
+/*MASCOT*/
 let answer = null;
 function ask(msg, { title = 'تأكيد', ok = 'تأكيد', danger = false } = {}) {
   $('confirmTitle').textContent = title;
@@ -424,6 +425,7 @@ function toggleStep(id, track, step) {
   });
   if (!ok) return toast('الحالة اتغيرت في مكان تاني، راجعها');
   toast(`${STEPS.find(s => s.key === step).label}: ${want === 'bad' ? 'اتعلّم غلط' : want ? 'اتعلّم إنه تم' : 'العلامة اتشالت'}`);
+  cheerStep(step, want, findCase(state, id));
 }
 
 /* ---------- case form ---------- */
@@ -549,6 +551,7 @@ async function saveCase(e) {
   forms.caseDlg.close();
   if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
   if (!memoryOnly && !blocked) toast('الحالة اتحفظت');
+  if (!before) cheer('wave', 'newCase');
 }
 $('caseForm').addEventListener('submit', saveCase);
 $('chart').addEventListener('click', e => { const b = e.target.closest('.tooth'); if (b) toggleTooth(b.dataset.quad, +b.dataset.tooth); });
@@ -628,6 +631,7 @@ $('failForm').addEventListener('submit', e => {
   });
   forms.failDlg.close();
   toast(ok ? 'الفشل اتسجل على الزرعة' : 'الزرعة دي مش موجودة، يمكن اتمسحت من مكان تاني');
+  if (ok) cheer('sad', 'failed');
 });
 
 /* ---------- settings ---------- */
@@ -646,7 +650,7 @@ applySkin();
 window.addEventListener('storage', e => { if (e.key === SKIN) applySkin(); });
 const lookHTML = () => { const cur = document.documentElement.dataset, dark = cur.theme === 'dark'; return `<h3>الثيم</h3>
   <div class="skins">${SKINS.map(s => `<button type="button" class="skin" data-act="skin" data-skin="${s.id}" aria-pressed="${s.id === cur.skin}"><span class="swatch">${s.swatch.map(c => `<i style="background:${c}"></i>`).join('')}</span>${s.name}</button>`).join('')}</div>
-  <div class="block"><h3>الإضاءة</h3><div class="chips"><button type="button" class="pill" data-act="mode" data-mode="light" aria-pressed="${!dark}">فاتح</button><button type="button" class="pill" data-act="mode" data-mode="dark" aria-pressed="${dark}">داكن</button></div></div>
+  <div class="block"><h3>الإضاءة</h3><div class="chips"><button type="button" class="pill" data-act="mode" data-mode="light" aria-pressed="${!dark}">فاتح</button><button type="button" class="pill" data-act="mode" data-mode="dark" aria-pressed="${dark}">داكن</button></div></div>${palHTML()}
   <p class="muted">الاختيار بيتحفظ على الجهاز ده، فكل جهاز ممكن يبقى له ثيم. الكارت المطبوع مش بيتغير.</p>`; };
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 let drawnKey = '';
@@ -796,6 +800,7 @@ const acts = {
   'bad-drop': async () => { if (await ask('مسح الأصل التالف نهائي؟ نزّله الأول لو فيه حاجة محتاجها.', { ok: 'مسح', danger: true })) { store.del(BAD); renderBanners(); } },
   install: async () => { const e = installEvent; installEvent = null; await e.prompt(); renderSettings(); },
   skin: d => { store.set(SKIN, d.skin); applySkin(); renderSettings(); },
+  pal: d => { palMuted = !d.on; store.set(PAL, d.on ? 'on' : 'off'); renderSettings(); d.on ? cheer('clap') : hidePal(); },
   mode: d => { if ((document.documentElement.dataset.theme === 'dark') !== (d.mode === 'dark')) acts.theme(); renderSettings(); },
   theme: () => { const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = t; store.set(THEME, t); }
 };
