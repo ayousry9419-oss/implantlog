@@ -213,6 +213,7 @@ function load() {
   }
 }
 let state = load();
+if (CLOUD.demo && store.get(KEY) === null) state = normalize(CLOUD.demo());
 knownEvents = state.events;
 
 function takeSnapshot(force) {
@@ -396,6 +397,7 @@ function render() {
 const clinicNames = () => [...new Set([...state.clinics.map(c => c.name), ...state.cases.map(c => c.clinicName)].filter(Boolean))];
 function renderBanners() {
   const out = [], m = store.json(META, {});
+  if (CLOUD.demo) { $('banners').innerHTML = '<div class="banner"><p><b>نسخة تجريبية ببيانات وهمية.</b> جرّب براحتك، مفيش حاجة هنا بتوصل لحسابك ولا للموقع. الطباعة والتنزيل مقفولين هنا.</p><button type="button" class="btn sm" data-act="demo-reset">ابدأ من الأول</button></div>'; return; }
   if (blocked || memoryOnly) out.push('<div class="banner bad" role="alert"><p><b>الحفظ مش شغال في المتصفح ده.</b> اللي بتكتبه هيضيع لما تقفل الصفحة. خد نسخة احتياطية دلوقتي.</p><button type="button" class="btn sm" data-act="backup">تنزيل نسخة</button></div>');
   if (store.get(BAD) !== null) out.push(`<div class="banner bad" role="alert"><p><b>البيانات المحفوظة كانت تالفة.</b> ${session ? 'هنرجّع آخر نسخة متزامنة من حسابك.' : state.cases.length ? 'رجّعنا آخر نسخة تلقائية سليمة، فراجع آخر تعديلاتك.' : 'مفيش نسخة تلقائية سليمة. لو معاك نسخة JSON استوردها.'} الأصل التالف متشال على جنب.</p><button type="button" class="btn sm" data-act="bad-save">تنزيل الأصل التالف</button><button type="button" class="btn sm" data-act="bad-drop">مسحه</button></div>`);
   const base = m.lastBackup || 0;
@@ -781,6 +783,7 @@ const acts = {
   import: () => $('importFile').click(),
   csv,
   'bad-save': () => download(new Blob([store.get(BAD) || ''], { type: 'text/plain' }), 'implants-damaged.txt'),
+  'demo-reset': () => { [KEY, SNAP, META].forEach(k => store.del(k)); state = normalize(CLOUD.demo()); render(); toast('رجعت البيانات الوهمية زي ما كانت'); },
   'bad-drop': async () => { if (await ask('مسح الأصل التالف نهائي؟ نزّله الأول لو فيه حاجة محتاجها.', { ok: 'مسح', danger: true })) { store.del(BAD); renderBanners(); } },
   install: async () => { const e = installEvent; installEvent = null; await e.prompt(); renderSettings(); },
   skin: d => { store.set(SKIN, d.skin); applySkin(); renderSettings(); },
@@ -814,7 +817,7 @@ let day = today();
 document.addEventListener('visibilitychange', () => { if (!document.hidden && day !== today()) { day = today(); render(); } });
 
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvent = e; if ($('settingsDlg').open) renderSettings(); });
-if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('./sw.js').catch(() => {});
+if (!CLOUD.demo && 'serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('./sw.js').catch(() => {});
 if (session) syncState = 'busy';
 showGate();
 if (session) sync().then(render);
