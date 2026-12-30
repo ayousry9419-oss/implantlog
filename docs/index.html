@@ -111,6 +111,7 @@ section.agenda{margin-top:26px}
 .contact{display:flex;gap:14px;align-items:center;font-size:.9rem;margin-top:3px;flex-wrap:wrap}
 .contact a{color:var(--brand);font-weight:600;text-underline-offset:4px;padding:5px 0}
 .implant{display:flex;flex-wrap:wrap;align-items:center;gap:4px 9px;font-size:.89rem}
+.timing{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}.timing span{font-size:.85rem;font-weight:600;margin-inline-end:4px}
 .inote{flex-basis:100%;margin:0;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--muted);font-size:.87rem}.implant .inote{padding-inline-start:10px;border-inline-start:2px solid var(--gold-line)}
 .implant .btn{margin-inline-start:auto}
 .implant+.implant{margin-top:8px}
@@ -387,6 +388,7 @@ i.im{background:var(--brand)}i.bz{background:#8b9a98}i.fu{border:1.5px solid var
       <label class="f wide">السيستم<select class="field" id="failSystem"></select></label>
       <label class="f">العرض<input class="field" id="failWidth" dir="ltr" inputmode="decimal"></label>
       <label class="f">الطول<input class="field" id="failLength" dir="ltr" inputmode="decimal"></label>
+      <label class="f wide">توقيت الزراعة الجديدة<select class="field" id="failTiming"><option value="">لسه ما اتحددش</option><option value="immediate">Immediate</option><option value="delayed">Delayed</option></select></label>
     </div></div>
   </div>
   <div class="d-foot"><button type="button" class="btn" data-act="close-fail">إلغاء</button><button type="submit" class="btn danger solid">تسجيل الفشل</button></div>
@@ -539,7 +541,7 @@ const str = v => String(v ?? '').trim();
 function defaults() {
   const d = (...a) => a.map(([width, length]) => ({ width, length }));
   return {
-    version: 3, nextImplantNum: 1, notes: {}, cases: [], events: [], hours: { from: '10:00', to: '22:00', off: [] }, week: Array.from({ length: 7 }, () => [{ from: '10:00', to: '22:00' }]),
+    version: 3, nextImplantNum: 1, notes: {}, timing: {}, cases: [], events: [], hours: { from: '10:00', to: '22:00', off: [] }, week: Array.from({ length: 7 }, () => [{ from: '10:00', to: '22:00' }]),
     clinics: [{ id: 'cl1', name: 'عيادة بنها', area: 'القليوبية' }, { id: 'cl2', name: 'عيادة فيصل', area: 'الجيزة' }],
     systems: {
       'Osstem TSIII': d(['3.5','10'], ['4.0','10'], ['4.5','10'], ['5.0','11.5']),
@@ -572,8 +574,8 @@ function normEvent(e) {
 }
 /* Data written before the calendar existed (an old tab, an old backup) has no `events`: that means
    "unknown", not "none", so the appointments already known are kept. */
-let knownEvents = null, knownWeek = null, knownNotes = null;
-const remember = s => { knownEvents = s.events; knownWeek = s.week; knownNotes = s.notes; };
+let knownEvents = null, knownWeek = null, knownNotes = null, knownTiming = null;
+const remember = s => { knownEvents = s.events; knownWeek = s.week; knownNotes = s.notes; knownTiming = s.timing; };
 function keptEvents() {
   if (knownEvents) return clone(knownEvents);
   const b = store.json(KEY + '_base', null);
@@ -584,17 +586,21 @@ function keptEvents() {
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const noteKey = i => i.quad + i.tooth;
 const noteOf = (c, i) => state.notes[c.id]?.[noteKey(i)] || '';
-function keptNotes() {
-  if (knownNotes) return knownNotes;
+/* timing[case id][quad + tooth] = when that implant went in. `@n` on the key is the one lost in failure n. Kept apart for the same reason. */
+const TIMING = { immediate: 'Immediate', delayed: 'Delayed' };
+const timingOf = (c, i, n) => state.timing[c.id]?.[noteKey(i) + (n === undefined ? '' : '@' + n)] || '';
+function kept(known, prefix) {
+  if (known) return known;
   const b = store.json(KEY + '_base', null);
-  return Object.fromEntries(Object.entries(b?.items || {}).filter(([k, x]) => k.startsWith('n:') && x.v).map(([k, x]) => [k.slice(2), x.v]));
+  return Object.fromEntries(Object.entries(b?.items || {}).filter(([k, x]) => k.startsWith(prefix) && x.v).map(([k, x]) => [k.slice(2), x.v]));
 }
-function normNotes(all, cases) {
+/* Keeps only what belongs to an implant that exists, always in the same order. */
+function perImplant(all, cases, keys, clean) {
   const out = {};
   cases.forEach(c => {
     const mine = own(all, c.id) && isObj(all[c.id]) ? all[c.id] : {};
-    const kept = [...new Set(c.implants.map(noteKey))].sort().filter(k => str(mine[k])).map(k => [k, str(mine[k])]);
-    if (kept.length) out[c.id] = Object.fromEntries(kept);
+    const list = [...new Set(c.implants.flatMap(keys))].sort().filter(k => clean(mine[k])).map(k => [k, clean(mine[k])]);
+    if (list.length) out[c.id] = Object.fromEntries(list);
   });
   return out;
 }
@@ -642,7 +648,8 @@ function normalize(raw) {
     }
     return out;
   });
-  s.notes = normNotes(isObj(raw.notes) ? raw.notes : keptNotes(), s.cases);
+  s.notes = perImplant(isObj(raw.notes) ? raw.notes : kept(knownNotes, 'n:'), s.cases, noteKey, str);
+  s.timing = perImplant(isObj(raw.timing) ? raw.timing : kept(knownTiming, 't:'), s.cases, i => [noteKey(i), ...i.failures.map((_, n) => noteKey(i) + '@' + n)], v => typeof v === 'string' && own(TIMING, v) ? v : '');
   const min = maxNum(s.cases) + 1, n = Number(raw.nextImplantNum);
   s.nextImplantNum = Number.isInteger(n) && n > min ? n : min;
   return s;
@@ -925,7 +932,7 @@ function matches(c, q) {
   const n = norm(q), s = squash(q);
   const num = /^#(\d+)$/.exec(s);
   if (num) return c.implants.some(i => i.num === +num[1]);
-  if (norm(c.patientName).includes(n) || norm(c.clinicName).includes(n) || norm(c.notes).includes(n) || c.implants.some(i => norm(noteOf(c, i)).includes(n))) return true;
+  if (norm(c.patientName).includes(n) || norm(c.clinicName).includes(n) || norm(c.notes).includes(n) || c.implants.some(i => norm(noteOf(c, i)).includes(n) || (n.length > 3 && timingOf(c, i).startsWith(n)))) return true;
   if (s && squash(c.patientPhone).includes(s)) return true;
   return c.implants.some(i => {
     const Q = quadOf(i.quad);
@@ -949,13 +956,13 @@ function trackHTML(c, t, many) {
       return `<button type="button" class="step ${st}" data-act="step" data-id="${esc(c.id)}" data-track="${esc(t.id)}" data-step="${s.key}" aria-label="${s.label}، ${longDate(d)}، ${markWord(done)}" title="${s.label}، ${longDate(d)}"><span class="dot">${done === 'bad' ? CROSS : CHECK}</span>${s.short}<small>${shortDate(d)}</small></button>`;
     }).join('')}</div>`;
 }
-function failureLine(f, n) {
-  return `<div><b>فشل${n ? ' ' + n : ''}:</b> ${f.removalDate ? 'اتشالت ' + longDate(f.removalDate) : 'تاريخ الإزالة مش متسجل'}${f.reason ? `، السبب: ${esc(f.reason)}` : ''}${f.previousPlacement ? `، كانت متحطة ${longDate(f.previousPlacement)}` : ''}${f.system ? ` <span class="ltr">(${esc(f.system)} ${esc(sizeText(f))})</span>` : ''}</div>`;
+function failureLine(f, n, when) {
+  return `<div><b>فشل${n ? ' ' + n : ''}:</b> ${f.removalDate ? 'اتشالت ' + longDate(f.removalDate) : 'تاريخ الإزالة مش متسجل'}${f.reason ? `، السبب: ${esc(f.reason)}` : ''}${f.previousPlacement ? `، كانت متحطة ${longDate(f.previousPlacement)}` : ''}${f.system ? ` <span class="ltr">(${esc(f.system)} ${esc(sizeText(f))})</span>` : ''}${when ? ` <span class="ltr">${TIMING[when]}</span>` : ''}</div>`;
 }
 function implantHTML(c, i) {
   const loc = i.abutmentLocation;
   return `<div class="implant">${palmer(i)}<b>#${i.num}</b><span class="ltr">${esc(i.system || '-')} ${esc(sizeText(i))}</span><i class="brk"></i>
-    <span class="tag ${loc === 'في العيادة' ? '' : loc === 'لم يصل' ? 'rose' : 'gold'}">Abutment ${esc(loc)}</span>
+    ${timingOf(c, i) ? `<span class="tag ltr">${TIMING[timingOf(c, i)]}</span>` : ''}<span class="tag ${loc === 'في العيادة' ? '' : loc === 'لم يصل' ? 'rose' : 'gold'}">Abutment ${esc(loc)}</span>
     <button type="button" class="btn sm danger" data-act="fail" data-id="${esc(c.id)}" data-num="${i.num}">تسجيل فشل</button>${noteOf(c, i) ? `<p class="inote">${esc(noteOf(c, i))}</p>` : ''}</div>`;
 }
 function cardHTML(c) {
@@ -965,7 +972,7 @@ function cardHTML(c) {
       <div class="chips">${isComplete(c) ? '<span class="tag full">مكتملة</span>' : ''}${hasFailure(c) ? '<span class="tag rose">فشل / إعادة</span>' : ''}</div></div>
     ${c.patientPhone ? `<div class="contact"><span class="ltr">${esc(c.patientPhone)}</span>${tel ? `<a href="tel:${esc(tel)}">اتصال</a>` : ''}${wa ? `<a href="${esc(wa)}" target="_blank" rel="noopener noreferrer">واتساب</a>` : ''}</div>` : ''}
     ${ts.map(t => `<div class="group">${t.implants.map(i => implantHTML(c, i)).join('')}${trackHTML(c, t, ts.length > 1)}
-      ${t.implants.some(i => i.failures.length) ? `<div class="fails">${t.implants.flatMap(i => i.failures.map((f, n) => failureLine(f, n + 1))).join('')}</div>` : ''}</div>`).join('')}
+      ${t.implants.some(i => i.failures.length) ? `<div class="fails">${t.implants.flatMap(i => i.failures.map((f, n) => failureLine(f, n + 1, timingOf(c, i, n)))).join('')}</div>` : ''}</div>`).join('')}
     ${c.legacyFailure ? `<div class="fails">${failureLine(c.legacyFailure, '')}<div>الفشل ده جاي من النسخة القديمة. حصل في أنهي زرعة؟</div><div class="chips">${c.implants.map(i => `<button type="button" class="btn sm" data-act="assign" data-id="${esc(c.id)}" data-num="${i.num}">#${i.num}</button>`).join('')}</div></div>` : ''}
     ${c.notes ? `<div class="muted inote">${c.implants.length > 1 ? 'على الحالة كلها: ' : ''}${esc(c.notes)}</div>` : ''}
     <footer><button type="button" class="btn sm" data-act="edit" data-id="${esc(c.id)}">تعديل</button><button type="button" class="btn sm" data-act="card" data-id="${esc(c.id)}">طباعة / PDF</button><button type="button" class="btn sm danger" data-act="del" data-id="${esc(c.id)}">حذف</button></footer>
@@ -1030,7 +1037,8 @@ function toggleStep(id, track, step) {
 }
 
 /* ---------- case form ---------- */
-let editId = null, draft = [], draftDone = emptyDone(), original = '', originalNotes = '', removedDraft = new Map();
+const extraOf = (s, id) => JSON.stringify([s.notes[id] || {}, s.timing[id] || {}]);
+let editId = null, draft = [], draftDone = emptyDone(), original = '', originalExtra = '', removedDraft = new Map();
 const dateFields = (scope, t) => STEPS.map(s => `<label class="f">${s.label}${s.days ? ` <span class="muted">(+${s.days} يوم)</span>` : ''}<input type="date" class="field" data-scope="${scope}" data-step="${s.key}" value="${esc(t[s.key])}"></label>`).join('');
 const readDates = scope => Object.fromEntries([...document.querySelectorAll(`[data-scope="${scope}"]`)].map(i => [i.dataset.step, i.value]));
 const lastPlacement = {};
@@ -1069,8 +1077,9 @@ function renderDraft() {
         <label class="f">الطول<input class="field" dir="ltr" inputmode="decimal" data-i="${i}" data-k="length" value="${esc(d.length)}"></label>
         <label class="f wide">مكان الـ Abutment<select class="field" data-i="${i}" data-k="abutmentLocation">${[...new Set([...LOCATIONS, d.abutmentLocation])].map(l => `<option ${l === d.abutmentLocation ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
       </div>
+      <div class="timing" role="group" aria-label="توقيت الزراعة"><span>توقيت الزراعة</span>${Object.entries(TIMING).map(([k, t]) => `<button type="button" class="pill ltr" data-timing="${k}" data-at="${i}" aria-pressed="${d.timing === k}">${t}</button>`).join('')}</div>
       <label class="f" style="margin-top:12px">ملاحظات الزرعة دي<textarea class="field" rows="2" data-i="${i}" data-k="note">${esc(d.note || '')}</textarea></label>
-      ${d.failures.length ? `<div class="fails">${d.failures.map((f, k) => failureLine(f, k + 1)).join('')}${d.failures.at(-1).undo ? `<button type="button" class="btn sm" data-undo="${i}" style="margin-top:8px">التراجع عن آخر فشل</button>` : ''}</div>`
+      ${d.failures.length ? `<div class="fails">${d.failures.map((f, k) => failureLine(f, k + 1, d.lost?.[k])).join('')}${d.failures.at(-1).undo ? `<button type="button" class="btn sm" data-undo="${i}" style="margin-top:8px">التراجع عن آخر فشل</button>` : ''}</div>`
         : `<label class="check"><input type="checkbox" data-own="${i}" ${d.track ? 'checked' : ''}>مواعيد منفصلة للزرعة دي</label>`}
       ${d.track ? `<div class="grid3" style="margin-top:12px">${dateFields('i' + i, d.track.timeline)}</div>` : ''}
     </div>`;
@@ -1115,8 +1124,8 @@ function openCase(id, ev) {
   const names = clinicNames(), cur = $('clinicName').value;
   $('clinicPick').innerHTML = `<option value="">اختار العيادة</option>${names.map((n, k) => `<option value="${k}" ${n === cur ? 'selected' : ''}>${esc(n)}</option>`).join('')}<option value="new">عيادة جديدة…</option>`;
   $('clinicNew').hidden = true;
-  draft = c ? clone(c.implants).map(i => ({ ...i, note: noteOf(c, i) })) : [];
-  originalNotes = c ? JSON.stringify(state.notes[c.id] || {}) : '';
+  draft = c ? clone(c.implants).map(i => ({ ...i, note: noteOf(c, i), timing: timingOf(c, i), lost: i.failures.map((_, n) => timingOf(c, i, n)) })) : [];
+  originalExtra = c ? extraOf(state, c.id) : '';
   if (draft.length === 1 && $('notes').value.trim()) moveOldNote(0);
   draftDone = c ? clone(c.done) : emptyDone();
   removedDraft = new Map();
@@ -1138,7 +1147,7 @@ async function saveCase(e) {
     const raw = store.get(KEY);
     let cur = state;
     try { if (raw) cur = parseState(raw); } catch (_) {}
-    if ((JSON.stringify(findCase(cur, editId)) !== original || JSON.stringify(cur.notes[editId] || {}) !== originalNotes) && !(await ask('الحالة دي اتعدّلت أو اتمسحت من مكان تاني وإنت فاتحها. تحفظ نسختك مكانها؟', { ok: 'احفظ نسختي', danger: true }))) return;
+    if ((JSON.stringify(findCase(cur, editId)) !== original || extraOf(cur, editId) !== originalExtra) && !(await ask('الحالة دي اتعدّلت أو اتمسحت من مكان تاني وإنت فاتحها. تحفظ نسختك مكانها؟', { ok: 'احفظ نسختي', danger: true }))) return;
   }
   const shared = normTimeline(readDates('shared')), now = today();
   commit(s => {
@@ -1149,12 +1158,13 @@ async function saveCase(e) {
       timeline: shared, done: draftDone, notes: $('notes').value.trim(),
       implants: draft.map(d => {
         const i = { ...clone(d), num: d.num || n++, width: cleanDim(d.width), length: cleanDim(d.length) };
-        delete i.note;
+        delete i.note; delete i.timing; delete i.lost;
         if (i.track) { i.track.timeline = normTimeline(i.track.timeline); if (!d.num) past(i.track); }
         return i;
       })
     };
     s.notes[obj.id] = Object.fromEntries(draft.map(d => [noteKey(d), d.note || '']));
+    s.timing[obj.id] = Object.fromEntries(draft.flatMap(d => [[noteKey(d), d.timing || ''], ...(d.lost || []).map((v, n) => [noteKey(d) + '@' + n, v])]));
     if (!before) past(obj);
     if (before?.legacyFailure) obj.legacyFailure = before.legacyFailure;
     s.nextImplantNum = Math.max(s.nextImplantNum, n);
@@ -1197,11 +1207,18 @@ $('caseForm').addEventListener('input', e => {
 $('caseForm').addEventListener('click', async e => {
   const to = e.target.closest('[data-note-to]');
   if (to) { captureDraft(); moveOldNote(+to.dataset.noteTo); renderDraft(); return document.querySelector(`[data-i="${to.dataset.noteTo}"][data-k=note]`).focus(); }
+  const when = e.target.closest('[data-timing]');
+  if (when) { // tapping the chosen one again clears it
+    const d = draft[when.dataset.at];
+    d.timing = d.timing === when.dataset.timing ? '' : when.dataset.timing;
+    return when.parentElement.querySelectorAll('[data-timing]').forEach(x => x.setAttribute('aria-pressed', x.dataset.timing === d.timing));
+  }
   const b = e.target.closest('[data-undo]');
   if (!b) return;
   if (!(await ask('هنشيل آخر فشل ونرجّع الزرعة بمواعيدها ومقاسها قبله. التراجع يتثبت لما تحفظ الحالة.', { title: 'التراجع عن الفشل', ok: 'تراجع' }))) return;
   captureDraft();
   const d = draft[b.dataset.undo], f = d.failures.pop();
+  d.timing = d.lost?.[d.failures.length] || ''; d.lost = (d.lost || []).slice(0, d.failures.length);
   d.track = f.undo.track; d.system = f.system; d.width = f.width; d.length = f.length;
   renderDraft();
 });
@@ -1226,7 +1243,7 @@ function openFailure(id, num) {
   failRef = { id, num };
   $('failTitle').textContent = `فشل الزرعة #${num}، ${c.patientName}`;
   $('failNote').textContent = c.implants.length > 1 ? 'باقي زرعات الحالة مواعيدها وعلاماتها مش هتتغير.' : 'المراحل هتبدأ من الأول للزرعة الجديدة، والسجل القديم هيفضل محفوظ.';
-  $('failRemoval').value = today(); $('failReason').value = ''; $('failNew').value = '';
+  $('failRemoval').value = today(); $('failReason').value = ''; $('failNew').value = ''; $('failTiming').value = '';
   $('failSystem').innerHTML = [...new Set([i.system, ...Object.keys(state.systems)])].map(s => `<option value="${esc(s)}">${esc(s || '-')}</option>`).join('');
   $('failSystem').value = i.system; $('failWidth').value = i.width; $('failLength').value = i.length;
   forms.failDlg.open();
@@ -1246,6 +1263,7 @@ $('failForm').addEventListener('submit', e => {
     });
     i.track = { timeline: fresh ? timelineFrom(fresh) : emptyTimeline(), done: emptyDone() };
     if (fresh && fresh < today()) i.track.done.placement = true;
+    s.timing[c.id] = { ...s.timing[c.id], [noteKey(i) + '@' + (i.failures.length - 1)]: timingOf(c, i), [noteKey(i)]: $('failTiming').value };
     i.system = $('failSystem').value; i.width = cleanDim($('failWidth').value); i.length = cleanDim($('failLength').value);
   });
   forms.failDlg.close();
@@ -1352,10 +1370,10 @@ const shareFile = () => new File([backupText()], backupName(), { type: 'applicat
 function canShare() { try { return matchMedia('(pointer:coarse)').matches && !!navigator.canShare && navigator.canShare({ files: [shareFile()] }); } catch (_) { return false; } }
 function csv() {
   const cell = v => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; };
-  const rows = [['Implant#','Patient','Phone','Clinic','Palmer','System','Width','Length','Abutment','Placement','FU1','FU2','FU3','Healing','Impression','Crown','CrownDone','CompletedSteps','WrongSteps','FailureCount','Failures','Notes','CaseNotes']];
+  const rows = [['Implant#','Patient','Phone','Clinic','Palmer','System','Width','Length','Abutment','Timing','Placement','FU1','FU2','FU3','Healing','Impression','Crown','CrownDone','CompletedSteps','WrongSteps','FailureCount','Failures','Notes','CaseNotes']];
   state.cases.forEach(c => c.implants.forEach(i => {
     const t = i.track || c, fs = [...i.failures, ...(c.legacyFailure ? [c.legacyFailure] : [])];
-    rows.push(['#' + i.num, c.patientName, c.patientPhone, c.clinicName, quadOf(i.quad).label + ' ' + i.tooth, i.system, i.width, i.length, i.abutmentLocation,
+    rows.push(['#' + i.num, c.patientName, c.patientPhone, c.clinicName, quadOf(i.quad).label + ' ' + i.tooth, i.system, i.width, i.length, i.abutmentLocation, TIMING[timingOf(c, i)] || '',
       ...STEPS.map(s => t.timeline[s.key]), t.done.crown ? 'Yes' : 'No', ...[true, 'bad'].map(v => STEPS.filter(s => t.done[s.key] === v).map(s => s.label).join(' | ')),
       i.failures.length, fs.map(f => `${f.removalDate} ${f.reason}${f === c.legacyFailure ? ' (الزرعة غير محددة)' : ''}`.trim()).join(' | '), noteOf(c, i), c.notes]);
   }));
@@ -1447,7 +1465,7 @@ async function drawCard(c) {
       const n = text(`زرعة \u2066#${i.num}\u2069`, x - 12, y - 4, { size: 14, bold: true });
       text(quadOf(q).name, x - 12 - n - 10, y - 4, { size: 12, color: C.muted });
       text(`${i.system || '-'}   ${sizeText(i)}`, L, y - 4, { size: 13, bold: true, align: 'left', dir: 'ltr' });
-      text(`مكان الـ Abutment: ${i.abutmentLocation}`, x - 12, y + 14, { size: 12, color: C.muted });
+      text(`${timingOf(c, i) ? `\u2068${TIMING[timingOf(c, i)]}\u2069، ` : ''}مكان الـ Abutment: ${i.abutmentLocation}`, x - 12, y + 14, { size: 12, color: C.muted });
       if (noteOf(c, i)) { y += 33; para('ملاحظات: ' + noteOf(c, i), { size: 12, inset: 42 }); y += 13; } else y += 48;
     });
     y -= 8;
@@ -1466,7 +1484,7 @@ async function drawCard(c) {
       text(done ? markWord(done) : '', L, y, { size: 12.5, bold: true, color: done === 'bad' ? C.rose : C.brand, align: 'left' });
       y += 28;
     });
-    t.implants.forEach(i => i.failures.forEach((f, k) => failure(f, `فشل ${k + 1} للزرعة \u2066#${i.num}\u2069`)));
+    t.implants.forEach(i => i.failures.forEach((f, k) => failure(f, `فشل ${k + 1} للزرعة \u2066#${i.num}\u2069${timingOf(c, i, k) ? ` (\u2068${TIMING[timingOf(c, i, k)]}\u2069)` : ''}`)));
     y += 2;
   });
   function failure(f, title) {
@@ -1805,9 +1823,9 @@ const HOURS = 'h:hours', WEEKLY = 'w:week';
 /* Calendar documents carry `evAt` instead of `at`: a device still running the version from before
    the calendar never receives them, so it cannot mistake them for cases. */
 const isCal = k => k === HOURS || k.startsWith('e:');
-// Per-day hours, then notes per implant (`n:` + case id), came later still, so each gets a stamp of their own for the same reason.
-const stampOf = k => k.startsWith('n:') ? 'ntAt' : k === WEEKLY ? 'wkAt' : isCal(k) ? 'evAt' : 'at';
-const itemsOf = s => new Map([[SETTINGS, settingsOf(s)], [HOURS, s.hours], [WEEKLY, s.week], ...s.cases.map(c => ['c:' + c.id, c]), ...s.events.map(e => ['e:' + e.id, e]), ...Object.entries(s.notes).map(([id, v]) => ['n:' + id, v])]);
+// Per-day hours, then notes (`n:` + case id) and timing (`t:` + case id) per implant, came later still, so each gets a stamp of their own for the same reason.
+const stampOf = k => k.startsWith('n:') ? 'ntAt' : k.startsWith('t:') ? 'tmAt' : k === WEEKLY ? 'wkAt' : isCal(k) ? 'evAt' : 'at';
+const itemsOf = s => new Map([[SETTINGS, settingsOf(s)], [HOURS, s.hours], [WEEKLY, s.week], ...s.cases.map(c => ['c:' + c.id, c]), ...s.events.map(e => ['e:' + e.id, e]), ...Object.entries(s.notes).map(([id, v]) => ['n:' + id, v]), ...Object.entries(s.timing).map(([id, v]) => ['t:' + id, v])]);
 const docId = k => 'k' + encodeURIComponent(k).replace(/\./g, '%2E');
 
 /* Applies what came from the account to `s`; returns the new state. */
@@ -1828,9 +1846,10 @@ function applyRemote(s, base, remote) {
     if (k.startsWith('c:')) r.v?.implants.forEach(i => fresh.delete(k.slice(2) + '|' + itemKey(i)));
   });
   const pick = p => [...out].filter(([k]) => k.startsWith(p)).map(([, v]) => v), cases = pick('c:');
+  const byCase = p => Object.fromEntries([...out].filter(([k]) => k.startsWith(p)).map(([k, v]) => [k.slice(2), v]));
   const pos = c => { const n = order.indexOf(c.id); return n < 0 ? -1 : n; };
   cases.sort((a, b) => pos(a) - pos(b));
-  const next = normalize({ version: 3, ...out.get(SETTINGS), hours: out.get(HOURS), week: out.get(WEEKLY), events: pick('e:'), notes: Object.fromEntries([...out].filter(([k]) => k.startsWith('n:')).map(([k, v]) => [k.slice(2), v])), cases });
+  const next = normalize({ version: 3, ...out.get(SETTINGS), hours: out.get(HOURS), week: out.get(WEEKLY), events: pick('e:'), notes: byCase('n:'), timing: byCase('t:'), cases });
   // Two devices can hand out the same number while offline: the newcomer on this device moves on.
   const used = new Set(), moved = [];
   next.cases.forEach(c => c.implants.forEach(i => { if (!fresh.has(c.id + '|' + itemKey(i))) used.add(i.num); }));
@@ -1845,10 +1864,10 @@ function applyRemote(s, base, remote) {
 /* ---------- talking to Firestore ---------- */
 const dbRoot = () => `projects/${CLOUD.projectId}/databases/(default)/documents`;
 async function pull(b) {
-  // Notes first: a note must never arrive ahead of its case, or it would look like it belongs to none.
-  const n = await pullBy('ntAt', b.noteCursor);
+  // Notes and timing first: they must never arrive ahead of their case, or they would look like they belong to none.
+  const [n, t] = await Promise.all([pullBy('ntAt', b.noteCursor), pullBy('tmAt', b.timingCursor)]);
   const [a, c, w] = await Promise.all([pullBy('at', b.cursor), pullBy('evAt', b.calCursor), pullBy('wkAt', b.weekCursor)]);
-  return { items: new Map([...a.items, ...c.items, ...w.items, ...n.items]), noteLast: n.last, last: a.last, calLast: c.last, weekLast: w.last };
+  return { items: new Map([...a.items, ...c.items, ...w.items, ...n.items, ...t.items]), noteLast: n.last, timingLast: t.last, last: a.last, calLast: c.last, weekLast: w.last };
 }
 async function pullBy(stamp, cursor) {
   // A little overlap, so a write that landed late on another device is never skipped.
@@ -1890,9 +1909,9 @@ async function syncOnce() {
     got.items.forEach((r, k) => { if (base.items[k]?.rev !== r.rev) news.set(k, r); });
     const { next, moved } = applyRemote(before, base.items, news);
     news.forEach((r, k) => { base.items[k] = { v: r.v, rev: r.rev }; });
-    base.cursor = got.last; base.calCursor = got.calLast; base.weekCursor = got.weekLast; base.noteCursor = got.noteLast;
+    base.cursor = got.last; base.calCursor = got.calLast; base.weekCursor = got.weekLast; base.noteCursor = got.noteLast; base.timingCursor = got.timingLast;
     // `events` is missing when a tab from before the calendar wrote last: write it back.
-    const changed = !same(next, before) || !/"events":\[/.test(store.get(KEY) || '') || !/"week":\[/.test(store.get(KEY) || '') || !/"notes":\{/.test(store.get(KEY) || '');
+    const raw = store.get(KEY) || '', changed = !same(next, before) || [/"events":\[/, /"week":\[/, /"notes":\{/, /"timing":\{/].some(x => !x.test(raw));
     if (changed && !store.set(KEY, JSON.stringify(next))) { store.del(SNAP); if (!store.set(KEY, JSON.stringify(next))) throw new CloudError('STORAGE'); }
     if (!store.set(BASE, JSON.stringify(base))) { store.del(SNAP); if (!store.set(BASE, JSON.stringify(base))) throw new CloudError('STORAGE'); }
     state = next; remember(next);
@@ -2017,7 +2036,7 @@ async function resetPassword(email, say) {
 $('forgot').onclick = () => resetPassword($('loginEmail').value.trim(), t => { $('loginMsg').textContent = t; });
 function wipeDevice() {
   [KEY, OLD_KEY, SNAP, BAD, META, BASE, SESSION].forEach(k => store.del(k));
-  state = defaults(); knownEvents = []; knownWeek = null; knownNotes = {};
+  state = defaults(); knownEvents = []; knownWeek = null; knownNotes = {}; knownTiming = {};
 }
 async function signOut() {
   if (hasUnsynced()) await sync();
@@ -2082,7 +2101,7 @@ const acts = {
   import: () => $('importFile').click(),
   csv,
   'bad-save': () => download(new Blob([store.get(BAD) || ''], { type: 'text/plain' }), 'implants-damaged.txt'),
-  'demo-reset': () => { knownEvents = knownWeek = knownNotes = null; [KEY, SNAP, META].forEach(k => store.del(k)); state = normalize(CLOUD.demo()); render(); toast('رجعت البيانات الوهمية زي ما كانت'); },
+  'demo-reset': () => { knownEvents = knownWeek = knownNotes = knownTiming = null; [KEY, SNAP, META].forEach(k => store.del(k)); state = normalize(CLOUD.demo()); render(); toast('رجعت البيانات الوهمية زي ما كانت'); },
   'bad-drop': async () => { if (await ask('مسح الأصل التالف نهائي؟ نزّله الأول لو فيه حاجة محتاجها.', { ok: 'مسح', danger: true })) { store.del(BAD); renderBanners(); } },
   install: async () => { const e = installEvent; installEvent = null; await e.prompt(); renderSettings(); },
   skin: d => { store.set(SKIN, d.skin); applySkin(); renderSettings(); },

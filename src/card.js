@@ -72,7 +72,7 @@ async function drawCard(c) {
       const n = text(`زرعة \u2066#${i.num}\u2069`, x - 12, y - 4, { size: 14, bold: true });
       text(quadOf(q).name, x - 12 - n - 10, y - 4, { size: 12, color: C.muted });
       text(`${i.system || '-'}   ${sizeText(i)}`, L, y - 4, { size: 13, bold: true, align: 'left', dir: 'ltr' });
-      text(`مكان الـ Abutment: ${i.abutmentLocation}`, x - 12, y + 14, { size: 12, color: C.muted });
+      text(`${timingOf(c, i) ? `\u2068${TIMING[timingOf(c, i)]}\u2069، ` : ''}مكان الـ Abutment: ${i.abutmentLocation}`, x - 12, y + 14, { size: 12, color: C.muted });
       if (noteOf(c, i)) { y += 33; para('ملاحظات: ' + noteOf(c, i), { size: 12, inset: 42 }); y += 13; } else y += 48;
     });
     y -= 8;
@@ -91,7 +91,7 @@ async function drawCard(c) {
       text(done ? markWord(done) : '', L, y, { size: 12.5, bold: true, color: done === 'bad' ? C.rose : C.brand, align: 'left' });
       y += 28;
     });
-    t.implants.forEach(i => i.failures.forEach((f, k) => failure(f, `فشل ${k + 1} للزرعة \u2066#${i.num}\u2069`)));
+    t.implants.forEach(i => i.failures.forEach((f, k) => failure(f, `فشل ${k + 1} للزرعة \u2066#${i.num}\u2069${timingOf(c, i, k) ? ` (\u2068${TIMING[timingOf(c, i, k)]}\u2069)` : ''}`)));
     y += 2;
   });
   function failure(f, title) {

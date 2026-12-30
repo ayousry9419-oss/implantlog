@@ -12,6 +12,7 @@ const CLOUD = { apiKey: '', projectId: '', demo() {
     ],
     week: [[{ from: '12:00', to: '22:00' }], [{ from: '10:00', to: '14:00' }, { from: '18:00', to: '22:00' }], [{ from: '12:00', to: '22:00' }], [{ from: '10:00', to: '14:00' }, { from: '18:00', to: '22:00' }], [{ from: '12:00', to: '22:00' }], [], [{ from: '12:00', to: '22:00' }]],
     notes: { d2: { ur5: 'الثبات كويس، ومستنيين المعمل' }, d3: { ul4: 'اتعمل Bone graft مع الوضع' } },
+    timing: { d2: { ur5: 'delayed' }, d3: { ul4: 'immediate' } },
     events: [
       ev('e1', 'implant', 'مريض تجريبي 4', 0, '18:00', '19:30', { clinicName: 'عيادة بنها' }),
       ev('e2', 'implant', 'مريض تجريبي 5', 1, '13:00', '14:00', { clinicName: 'عيادة فيصل' }),
