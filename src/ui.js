@@ -140,6 +140,8 @@ $('caseView').addEventListener('pointerdown', e => {
   drag({ currentTarget: f, clientX: e.clientX, clientY: e.clientY, pointerId: e.pointerId }, { axis: 'y', move: d => { f.parentElement.style.transform = `translateY(${Math.max(0, d) * .8}px)`; },
     end: (d, v) => { if (d > 80 || v > .6) closeCaseView(Math.max(0, d) * .8); else spring(f.parentElement, 'none'); } });
 });
+// On a computer the case is a window in the middle: a click outside closes it.
+$('caseView').addEventListener('mousedown', e => { if (e.target === $('caseView')) closeCaseView(); });
 $('caseView').addEventListener('cancel', e => { if (e.target === $('caseView')) { e.preventDefault(); closeCaseView(); } });
 $('caseView').addEventListener('close', () => { openId = null; document.body.append(pal.el); $('caseView').innerHTML = ''; palStart(); });
 

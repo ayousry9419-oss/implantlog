@@ -217,7 +217,7 @@ dialog.small{width:min(460px,calc(100vw - 24px))}
   .blob{top:auto;height:60px;width:68px;inset-block-start:calc(50% - 182px);transform:translateY(calc(var(--at)*76px))}#nav #fab{transform:none}
   .add{inset-inline:104px auto;bottom:auto;top:calc(50% - 100px)}
   .field-top{border-radius:0}.field-top .wrap{display:grid;grid-template-columns:1fr 1fr;column-gap:60px;align-items:center}.top{grid-column:1/-1}.hello h2{font-size:2.8rem}
-  .cal{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:48px}.page{width:480px;margin-inline-start:auto;margin-inline-end:0;border-radius:0}.page::backdrop{background:rgba(6,10,40,.5)}
+  .cal{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:48px}.page{width:600px;height:min(780px,calc(100dvh - 48px));margin:auto}.sheet{border-radius:30px;box-shadow:0 24px 70px var(--shade)}.page::backdrop{background:rgba(12,18,9,.55);animation:in-dim .3s both}
 }
 @media(max-width:640px){
   dialog:not(.page):not(#confirmDlg){width:100vw;max-width:100vw;max-height:94dvh;margin-block:auto 0;margin-inline:0;border-radius:30px 30px 0 0}
@@ -264,7 +264,7 @@ dialog.small{width:min(460px,calc(100vw - 24px))}
 .gate form{animation:in-sheet .6s var(--out) backwards}.gate form>*{animation:in-up .5s var(--out) backwards}.gate form>:nth-child(2){animation-delay:.12s}.gate form>:nth-child(3){animation-delay:.18s}.gate form>:nth-child(4){animation-delay:.24s}.gate form>:nth-child(n+5){animation-delay:.3s}
 .gate .hail{animation:in-up .6s var(--out) backwards}.gate form.nope{animation:in-no .4s}
 }
-@keyframes in-lift{to{transform:translateY(-104%)}}@keyframes in-seg{from{opacity:0;transform:scale(.8)}}@keyframes in-drop{from{opacity:0;transform:translateY(-150px)}}@keyframes in-pop{from{opacity:0;transform:scale(0)}}@keyframes in-up{from{opacity:0;transform:translateY(22px)}}@keyframes in-sheet{from{transform:translateY(60%)}}@keyframes in-no{20%,60%{transform:translateX(-9px)}40%,80%{transform:translateX(9px)}}
+@keyframes in-dim{from{opacity:0}}@keyframes in-lift{to{transform:translateY(-104%)}}@keyframes in-seg{from{opacity:0;transform:scale(.8)}}@keyframes in-drop{from{opacity:0;transform:translateY(-150px)}}@keyframes in-pop{from{opacity:0;transform:scale(0)}}@keyframes in-up{from{opacity:0;transform:translateY(22px)}}@keyframes in-sheet{from{transform:translateY(60%)}}@keyframes in-no{20%,60%{transform:translateX(-9px)}40%,80%{transform:translateX(9px)}}
 
 /* Mascot */
 .pal{--dir:1;position:fixed;left:0;bottom:0;width:64px;z-index:6;touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none;will-change:transform}
@@ -1859,6 +1859,8 @@ $('caseView').addEventListener('pointerdown', e => {
   drag({ currentTarget: f, clientX: e.clientX, clientY: e.clientY, pointerId: e.pointerId }, { axis: 'y', move: d => { f.parentElement.style.transform = `translateY(${Math.max(0, d) * .8}px)`; },
     end: (d, v) => { if (d > 80 || v > .6) closeCaseView(Math.max(0, d) * .8); else spring(f.parentElement, 'none'); } });
 });
+// On a computer the case is a window in the middle: a click outside closes it.
+$('caseView').addEventListener('mousedown', e => { if (e.target === $('caseView')) closeCaseView(); });
 $('caseView').addEventListener('cancel', e => { if (e.target === $('caseView')) { e.preventDefault(); closeCaseView(); } });
 $('caseView').addEventListener('close', () => { openId = null; document.body.append(pal.el); $('caseView').innerHTML = ''; palStart(); });
 
