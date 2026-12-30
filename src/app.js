@@ -264,7 +264,7 @@ window.addEventListener('storage', e => {
 /* ---------- toast and dialogs ---------- */
 function toast(msg) {
   const t = $('toast');
-  t.textContent = msg;
+  t.textContent = msg; t.style.bottom = '';
   t.hidden = false;
   if (t.showPopover) { try { t.hidePopover(); } catch (_) {} t.showPopover(); }
   clearTimeout(toast.t);
@@ -551,7 +551,7 @@ async function saveCase(e) {
   forms.caseDlg.close();
   if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
   if (!memoryOnly && !blocked) toast('الحالة اتحفظت');
-  if (!before) cheer('wave', 'newCase');
+  if (draft.length > (before ? before.implants.length : 0)) cheer('money');
 }
 $('caseForm').addEventListener('submit', saveCase);
 $('chart').addEventListener('click', e => { const b = e.target.closest('.tooth'); if (b) toggleTooth(b.dataset.quad, +b.dataset.tooth); });
@@ -800,7 +800,7 @@ const acts = {
   'bad-drop': async () => { if (await ask('مسح الأصل التالف نهائي؟ نزّله الأول لو فيه حاجة محتاجها.', { ok: 'مسح', danger: true })) { store.del(BAD); renderBanners(); } },
   install: async () => { const e = installEvent; installEvent = null; await e.prompt(); renderSettings(); },
   skin: d => { store.set(SKIN, d.skin); applySkin(); renderSettings(); },
-  pal: d => { palMuted = !d.on; store.set(PAL, d.on ? 'on' : 'off'); renderSettings(); d.on ? cheer('clap') : hidePal(); },
+  pal: d => { pal.muted = !d.on; store.set(PAL, d.on ? 'on' : 'off'); renderSettings(); palStart(); },
   mode: d => { if ((document.documentElement.dataset.theme === 'dark') !== (d.mode === 'dark')) acts.theme(); renderSettings(); },
   theme: () => { const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = t; store.set(THEME, t); }
 };

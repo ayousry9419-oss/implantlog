@@ -217,6 +217,7 @@ function showGate() {
     document.querySelectorAll('dialog[open]').forEach(d => { if (forms[d.id]) forms[d.id].leaving = true; d.close(); });
     ['cases', 'agendaCols', 'kpis', 'banners', 'draft', 'settingsBody', 'calView', 'evSlots'].forEach(id => { $(id).innerHTML = ''; });
   } else render();
+  palStart();
   setSync(syncState);
 }
 function lock() { session = null; idToken = null; syncState = 'wait'; lastSync = 0; clearTimeout(syncTimer); store.del(SESSION); showGate(); }
