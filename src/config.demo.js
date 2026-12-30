@@ -10,6 +10,7 @@ const CLOUD = { apiKey: '', projectId: '', demo() {
       { id: 'd2', patientName: 'مريض تجريبي 2', clinicName: 'عيادة فيصل', ...track(-93, 'placement', 'fu1', 'fu2', 'fu3'), implants: [imp(3, 'ur', 5, 'Dentium SuperLine', '4.0', '10', 'في المعمل')] },
       { id: 'd3', patientName: 'مريض تجريبي 3', clinicName: 'عيادة بنها', ...track(-12, 'placement'), implants: [imp(4, 'ul', 4, 'Straumann BLX', '3.75', '10', 'لم يصل')] }
     ],
+    week: [[{ from: '12:00', to: '22:00' }], [{ from: '10:00', to: '14:00' }, { from: '18:00', to: '22:00' }], [{ from: '12:00', to: '22:00' }], [{ from: '10:00', to: '14:00' }, { from: '18:00', to: '22:00' }], [{ from: '12:00', to: '22:00' }], [], [{ from: '12:00', to: '22:00' }]],
     events: [
       ev('e1', 'implant', 'مريض تجريبي 4', 0, '18:00', '19:30', { clinicName: 'عيادة بنها' }),
       ev('e2', 'implant', 'مريض تجريبي 5', 1, '13:00', '14:00', { clinicName: 'عيادة فيصل' }),

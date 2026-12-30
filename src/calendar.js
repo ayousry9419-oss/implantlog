@@ -1,5 +1,5 @@
 /* ---------- calendar ----------
-   state.events: implant appointments and personal busy times. Free time = working hours minus both. */
+   state.events: implant appointments and personal busy times. Free time = the day's shifts (state.week) minus both. */
 const DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 const WEEK = [6, 0, 1, 2, 3, 4, 5];
 const dow = d => parseISO(d).getUTCDay();
@@ -13,18 +13,20 @@ let view = 'cases', calDay = today(), calMonth = today().slice(0, 7);
 
 const occurs = (e, d) => !e.skip.includes(d) && (e.date === d || (e.repeat && d > e.date && dow(d) === dow(e.date) && (!e.until || d <= e.until)));
 const eventsOn = (d, except) => state.events.filter(e => e.id !== except && occurs(e, d)).sort((a, b) => (b.allDay - a.allDay) || (a.start < b.start ? -1 : a.start > b.start ? 1 : 0));
+const isOff = d => !state.week[dow(d)].length;
 function freeGaps(d, except) {
-  const h = state.hours, now = today();
-  if (d < now || h.off.includes(dow(d))) return [];
-  let at = mins(h.from);
-  if (d === now) { const t = new Date(); at = Math.max(at, Math.ceil((t.getHours() * 60 + t.getMinutes()) / 15) * 15); }
-  const out = [], end = mins(h.to);
-  for (const e of eventsOn(d, except)) {
-    if (e.allDay) return [];
-    if (mins(e.start) > at) out.push([at, Math.min(end, mins(e.start))]);
-    at = Math.max(at, mins(e.end));
-  }
-  if (end > at) out.push([at, end]);
+  const now = today(), ev = eventsOn(d, except), out = [];
+  if (d < now || ev.some(e => e.allDay)) return [];
+  const t = new Date(), soonest = d === now ? Math.ceil((t.getHours() * 60 + t.getMinutes()) / 15) * 15 : 0;
+  state.week[dow(d)].forEach(({ from, to }) => {
+    const end = mins(to);
+    let at = Math.max(mins(from), soonest);
+    ev.forEach(e => {
+      if (mins(e.start) > at) out.push([at, Math.min(end, mins(e.start))]);
+      at = Math.max(at, mins(e.end));
+    });
+    out.push([at, end]);
+  });
   return out.filter(([a, b]) => b - a >= 15);
 }
 const slotsFor = (d, len, except) => freeGaps(d, except).flatMap(([a, b]) => { const r = []; for (let t = a; t + len <= b; t = t % 30 ? t + 30 - t % 30 : t + 30) r.push(hhmm(t)); return r; });
@@ -42,8 +44,8 @@ function renderCalendar() {
   let cells = '<span></span>'.repeat(lead);
   for (let n = 1; n <= count; n++) {
     const d = `${calMonth}-${String(n).padStart(2, '0')}`, ev = eventsOn(d), im = ev.filter(e => e.kind === 'implant'), bz = ev.length - im.length, fu = (due[d] || []).length;
-    const full = d >= now && !state.hours.off.includes(dow(d)) && !freeGaps(d).length;
-    cells += `<button type="button" class="cell ${d === now ? 'now' : ''} ${d < now ? 'past' : ''} ${state.hours.off.includes(dow(d)) ? 'off' : ''}" data-act="cal-day" data-day="${d}" aria-pressed="${d === calDay}" aria-label="${longDate(d)}، ${im.length} زراعة، ${bz} مشغول، ${fu} متابعة${full ? '، مفيش وقت متاح' : ''}">
+    const full = d >= now && !isOff(d) && !freeGaps(d).length;
+    cells += `<button type="button" class="cell ${d === now ? 'now' : ''} ${d < now ? 'past' : ''} ${isOff(d) ? 'off' : ''}" data-act="cal-day" data-day="${d}" aria-pressed="${d === calDay}" aria-label="${longDate(d)}، ${im.length} زراعة، ${bz} مشغول، ${fu} متابعة${full ? '، مفيش وقت متاح' : ''}">
       <b>${n}</b><span class="dots">${im.map(() => '<i class="im"></i>').slice(0, 4).join('')}${bz ? '<i class="bz"></i>' : ''}${fu ? '<i class="fu"></i>' : ''}</span>
       <span class="minis">${ev.slice(0, 2).map(e => `<span class="${e.kind}">${esc(eventTitle(e))}</span>`).join('')}${ev.length > 2 ? `<span>+${ev.length - 2}</span>` : ''}</span></button>`;
   }
@@ -52,7 +54,7 @@ function renderCalendar() {
     ${e.kind === 'implant' ? `<span class="chips">${waOf(e.phone) ? `<a class="btn sm" href="${esc(waOf(e.phone))}" target="_blank" rel="noopener noreferrer">واتساب</a>` : ''}${e.caseId && findCase(state, e.caseId) ? `<button type="button" class="btn sm" data-act="ev-open" data-id="${esc(e.caseId)}">افتح الحالة</button>` : `<button type="button" class="btn sm" data-act="ev-case" data-id="${esc(e.id)}">سجّلها كحالة</button>`}</span>` : ''}</div>`]));
   gaps.forEach(([a, b]) => rows.push([a, `<button type="button" class="slot free" data-act="ev-new" data-day="${calDay}" data-start="${hhmm(a)}"><span>متاح ${span(hhmm(a), hhmm(b))}</span><b>احجز</b></button>`]));
   rows.sort((x, y) => x[0] - y[0]);
-  const why = calDay < now ? '' : state.hours.off.includes(dow(calDay)) ? 'ده يوم إجازتك.' : !gaps.length ? 'مفيش وقت متاح في اليوم ده.' : '';
+  const why = calDay < now ? '' : isOff(calDay) ? 'ده يوم إجازتك.' : !gaps.length ? 'مفيش وقت متاح في اليوم ده.' : '';
   const nf = nextFree(60);
   $('calView').innerHTML = `<div class="cal">
     <section class="month" aria-label="الشهر"><div class="month-head"><button type="button" class="btn icon" data-act="cal-move" data-by="-1" aria-label="الشهر اللي فات"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button><h2>${monthFmt.format(parseISO(first))}</h2><button type="button" class="btn icon" data-act="cal-move" data-by="1" aria-label="الشهر الجاي"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button></div>
@@ -91,7 +93,7 @@ function evShape() {
   if (busy) return;
   const slots = d ? slotsFor(d, len, evId) : [];
   box.innerHTML = `<h3>المواعيد المتاحة${d ? ` يوم ${DAYS[dow(d)]}` : ''}</h3>` + (slots.length ? `<div class="chips">${slots.map(t => `<button type="button" class="pill" data-slot="${t}" aria-pressed="${t === $('evStart').value}">${clock(t)}</button>`).join('')}</div>`
-    : `<p class="muted">${!d ? 'اختار التاريخ الأول.' : d < today() ? 'التاريخ ده فات.' : state.hours.off.includes(dow(d)) ? 'ده يوم إجازتك.' : `مفيش ${lengthText(len)} فاضية في اليوم ده.`}</p>`);
+    : `<p class="muted">${!d ? 'اختار التاريخ الأول.' : d < today() ? 'التاريخ ده فات.' : isOff(d) ? 'ده يوم إجازتك.' : `مفيش ${lengthText(len)} فاضية في اليوم ده.`}</p>`);
 }
 function openEvent(id, pre = {}) {
   const e = id ? state.events.find(x => x.id === id) : null;
@@ -163,15 +165,31 @@ $('evSkip').onclick = () => {
   forms.evDlg.close(); toast(`اتشال من يوم ${longDate(evDay)} بس`);
 };
 
-/* ---------- working hours ---------- */
-guardForm('hoursDlg', () => JSON.stringify([$('hFrom').value, $('hTo').value, [...document.querySelectorAll('[data-off]')].map(x => x.checked)]));
-$('hoursForm').addEventListener('submit', e => {
-  e.preventDefault();
-  const from = $('hFrom').value, to = $('hTo').value;
-  if (!from || !to || to <= from) return toast('وقت النهاية لازم يكون بعد البداية');
-  commit(s => { s.hours = { from, to, off: [...document.querySelectorAll('[data-off]')].filter(x => x.checked).map(x => +x.dataset.off) }; });
-  forms.hoursDlg.close(); toast('ساعات الشغل اتحفظت');
+/* ---------- working hours (settings tab) ---------- */
+const shiftInput = (d, n, k, v) => `<input class="field" type="time" data-shift="${n}" data-end="${k}" value="${v}" aria-label="${DAYS[d]}، ${n ? 'الفترة التانية' : 'الفترة الأولى'}، ${k === 'from' ? 'من' : 'لحد'}">`;
+const hoursHTML = () => `<h3>ساعات الشغل</h3><p class="muted">المواعيد المتاحة في الكالندر بتتحسب من هنا. أي تغيير بيتحفظ لوحده.</p>${WEEK.map(d => { const a = state.week[d]; return `<div class="row hday" data-hday="${d}">
+  <div class="row-head"><b>${DAYS[d]}</b><select class="field" data-shifts aria-label="فترات ${DAYS[d]}">${['إجازة', 'فترة واحدة', 'فترتين'].map((t, n) => `<option value="${n}" ${n === a.length ? 'selected' : ''}>${t}</option>`).join('')}</select><button type="button" class="btn sm" data-act="hours-copy" data-day="${d}">انسخه لكل الأيام</button></div>
+  ${a.map((x, n) => `<div class="shift"><span class="muted">${a.length > 1 ? (n ? 'التانية' : 'الأولى') : ''} من</span>${shiftInput(d, n, 'from', x.from)}<span class="muted">لحد</span>${shiftInput(d, n, 'to', x.to)}</div>`).join('')}<p class="hmsg" role="alert"></p></div>`; }).join('')}`;
+$('settingsBody').addEventListener('change', e => {
+  const row = e.target.closest('[data-hday]');
+  if (!row) return;
+  const d = +row.dataset.hday, now = state.week[d];
+  if (e.target.matches('[data-shifts]')) {
+    const n = +e.target.value, one = now[0] || { from: '10:00', to: '22:00' };
+    const next = n === 0 ? [] : n === 1 ? [one] : one.to <= '18:00' ? [one, { from: '18:00', to: '22:00' }] : [{ from: '10:00', to: '14:00' }, { from: '18:00', to: '22:00' }];
+    commit(s => { s.week[d] = next; });
+    renderSettings();
+    return document.querySelector(`[data-hday="${d}"] [data-shifts]`).focus();
+  }
+  const a = now.map((_, n) => Object.fromEntries(['from', 'to'].map(k => [k, row.querySelector(`[data-shift="${n}"][data-end="${k}"]`).value])));
+  const bad = a.some(x => !x.from || !x.to) ? 'اكتب البداية والنهاية.' : a.some(x => x.from >= x.to) ? 'النهاية لازم تكون بعد البداية. لو بتخلص 12 بالليل اكتب 11:59 م.' : !goodShifts(a) ? 'الفترة التانية لازم تبدأ بعد ما الأولى تخلص.' : '';
+  row.querySelector('.hmsg').textContent = bad && bad + ' لسه ما اتحفظش.';
+  if (!bad) commit(s => { s.week[d] = a; });
 });
+settingsActs['hours-copy'] = async d => {
+  const a = state.week[d.day];
+  if (await ask(`كل الأيام هتبقى زي ${DAYS[d.day]}: ${a.length ? a.map(x => 'من ' + span(x.from, x.to)).join('، و') : 'إجازة'}.`, { title: 'نسخ لكل الأيام', ok: 'انسخ' })) commit(s => { s.week = s.week.map(() => clone(a)); });
+};
 const calendarActs = {
   view: d => setView(d.view),
   'cal-day': d => gotoDay(d.day), 'cal-goto': d => gotoDay(d.day), 'cal-today': () => gotoDay(today()),
@@ -180,10 +198,6 @@ const calendarActs = {
   'ev-edit': d => openEvent(d.id, { day: d.day }),
   'ev-open': d => { setView('cases'); acts.goto({ id: d.id }); },
   'ev-case': d => { const e = state.events.find(x => x.id === d.id); if (e) openCase(null, e); },
-  'close-ev': () => forms.evDlg.tryClose(), 'close-hours': () => forms.hoursDlg.tryClose(),
-  hours: () => {
-    $('hFrom').value = state.hours.from; $('hTo').value = state.hours.to;
-    $('hOff').innerHTML = WEEK.map(k => `<label class="check"><input type="checkbox" data-off="${k}" ${state.hours.off.includes(k) ? 'checked' : ''}>${DAYS[k]}</label>`).join('');
-    forms.hoursDlg.open();
-  }
+  'close-ev': () => forms.evDlg.tryClose(),
+  hours: () => { tab = 'hours'; acts.settings(); }
 };

@@ -86,7 +86,7 @@ const str = v => String(v ?? '').trim();
 function defaults() {
   const d = (...a) => a.map(([width, length]) => ({ width, length }));
   return {
-    version: 3, nextImplantNum: 1, cases: [], events: [], hours: { from: '10:00', to: '22:00', off: [] },
+    version: 3, nextImplantNum: 1, cases: [], events: [], hours: { from: '10:00', to: '22:00', off: [] }, week: Array.from({ length: 7 }, () => [{ from: '10:00', to: '22:00' }]),
     clinics: [{ id: 'cl1', name: 'عيادة بنها', area: 'القليوبية' }, { id: 'cl2', name: 'عيادة فيصل', area: 'الجيزة' }],
     systems: {
       'Osstem TSIII': d(['3.5','10'], ['4.0','10'], ['4.5','10'], ['5.0','11.5']),
@@ -119,16 +119,25 @@ function normEvent(e) {
 }
 /* Data written before the calendar existed (an old tab, an old backup) has no `events`: that means
    "unknown", not "none", so the appointments already known are kept. */
-let knownEvents = null;
+let knownEvents = null, knownWeek = null;
 function keptEvents() {
   if (knownEvents) return clone(knownEvents);
   const b = store.json(KEY + '_base', null);
   return Object.entries(b?.items || {}).filter(([k, x]) => k.startsWith('e:') && x.v).map(([, x]) => x.v);
 }
+/* week[day] = that day's shifts, 0 = Sunday. No shifts = day off. */
+const oneShift = h => Array.from({ length: 7 }, (_, d) => h.off.includes(d) ? [] : [{ from: h.from, to: h.to }]);
+const goodShifts = a => a.every(x => time(x.from) && time(x.to) && x.from < x.to) && (a.length < 2 || a[0].to <= a[1].from);
+function normWeek(w) {
+  if (!Array.isArray(w) || w.length !== 7) return null;
+  return w.map(a => { const r = (Array.isArray(a) ? a : []).filter(isObj).slice(0, 2).map(x => ({ from: x.from, to: x.to })); return goodShifts(r) ? r : r.filter(x => goodShifts([x])).slice(0, 1); });
+}
 function normalize(raw) {
   const s = defaults();
   s.events = (Array.isArray(raw.events) ? raw.events : keptEvents()).filter(isObj).map(normEvent).filter(e => e.date && (e.allDay || (e.start && e.end > e.start)));
   if (isObj(raw.hours) && time(raw.hours.from) && time(raw.hours.to) && raw.hours.to > raw.hours.from) s.hours = { from: raw.hours.from, to: raw.hours.to, off: [...new Set((Array.isArray(raw.hours.off) ? raw.hours.off : []).filter(d => Number.isInteger(d) && d >= 0 && d < 7))].sort() };
+  // `hours` is what the first calendar version stored; it only seeds `week` and is kept so that version keeps working.
+  s.week = normWeek(raw.week) || knownWeek || normWeek(store.json(KEY + '_base', null)?.items?.['w:week']?.v) || oneShift(s.hours);
   if (isObj(raw.systems)) {
     s.systems = {};
     Object.keys(raw.systems).forEach(k => {
@@ -214,7 +223,7 @@ function load() {
 }
 let state = load();
 if (CLOUD.demo && store.get(KEY) === null) state = normalize(CLOUD.demo());
-knownEvents = state.events;
+knownEvents = state.events; knownWeek = state.week;
 
 function takeSnapshot(force) {
   const cur = store.get(KEY);
@@ -231,7 +240,7 @@ function commit(change) {
   if (!blocked) { const raw = store.get(KEY); if (raw) { try { state = parseState(raw); } catch (_) {} } }
   if (change(state) === false) { render(); return false; }
   state = normalize(state);
-  knownEvents = state.events;
+  knownEvents = state.events; knownWeek = state.week;
   if (!blocked) {
     takeSnapshot(false);
     const data = JSON.stringify(state);
@@ -370,7 +379,7 @@ function dayHTML(key, title, list, none) {
 }
 function render() {
   if (locked()) return;
-  knownEvents = state.events;
+  knownEvents = state.events; knownWeek = state.week;
   if (view === 'calendar') renderCalendar();
   const now = today(), week = addDays(now, 7), cases = state.cases;
   const due = cases.flatMap(dueItems).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
@@ -641,12 +650,12 @@ const lookHTML = () => { const cur = document.documentElement.dataset, dark = cu
   <p class="muted">الاختيار بيتحفظ على الجهاز ده، فكل جهاز ممكن يبقى له ثيم. الكارت المطبوع مش بيتغير.</p>`; };
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 let drawnKey = '';
-const settingsKey = () => JSON.stringify([state.systems, state.clinics, state.cases, clinicEdit, tab]);
+const settingsKey = () => JSON.stringify([state.week, state.systems, state.clinics, state.cases, clinicEdit, tab]);
 function renderSettings() {
   drawnKey = settingsKey();
   document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === tab));
   const names = Object.keys(state.systems);
-  $('settingsBody').innerHTML = tab === 'look' ? lookHTML() : tab === 'data' ? `
+  $('settingsBody').innerHTML = tab === 'look' ? lookHTML() : tab === 'hours' ? hoursHTML() : tab === 'data' ? `
     ${accountHTML()}<h3>النسخ الاحتياطي</h3><p class="muted">${session ? 'حالاتك على حسابك وعلى الجهاز ده. نسخة JSON كل فترة أمان زيادة لو حاجة اتمسحت بالغلط.' : 'بياناتك محفوظة على الجهاز ده بس ومش بتتبعت لأي مكان. نزّل نسخة كل أسبوع واحفظها بره الجهاز.'}</p>
     <div class="chips"><button type="button" class="btn main" data-act="backup">تنزيل نسخة JSON</button>${canShare() ? '<button type="button" class="btn" data-act="share">مشاركة النسخة</button>' : ''}<button type="button" class="btn" data-act="import">استيراد JSON</button><button type="button" class="btn" data-act="csv">تصدير CSV</button></div>
     <div class="block"><h3>النسخ التلقائية على الجهاز</h3>${snapshots().map((s, k) => `<div class="due"><span class="who" style="flex:1">${longDate(localISO(new Date(s.at)))}، <span class="ltr">${new Date(s.at).toTimeString().slice(0, 5)}</span></span><button type="button" class="btn sm" data-act="restore" data-k="${k}">رجوع ليها</button></div>`).join('') || '<p class="muted">أول نسخة هتتاخد مع تعديلاتك الجاية.</p>'}</div>
@@ -783,7 +792,7 @@ const acts = {
   import: () => $('importFile').click(),
   csv,
   'bad-save': () => download(new Blob([store.get(BAD) || ''], { type: 'text/plain' }), 'implants-damaged.txt'),
-  'demo-reset': () => { [KEY, SNAP, META].forEach(k => store.del(k)); state = normalize(CLOUD.demo()); render(); toast('رجعت البيانات الوهمية زي ما كانت'); },
+  'demo-reset': () => { knownEvents = knownWeek = null; [KEY, SNAP, META].forEach(k => store.del(k)); state = normalize(CLOUD.demo()); render(); toast('رجعت البيانات الوهمية زي ما كانت'); },
   'bad-drop': async () => { if (await ask('مسح الأصل التالف نهائي؟ نزّله الأول لو فيه حاجة محتاجها.', { ok: 'مسح', danger: true })) { store.del(BAD); renderBanners(); } },
   install: async () => { const e = installEvent; installEvent = null; await e.prompt(); renderSettings(); },
   skin: d => { store.set(SKIN, d.skin); applySkin(); renderSettings(); },

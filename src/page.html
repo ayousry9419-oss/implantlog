@@ -101,7 +101,7 @@
 
 <dialog id="settingsDlg" aria-labelledby="setTitle">
   <div class="d-head"><h2 id="setTitle">الإعدادات</h2><button type="button" class="btn sm" data-act="close-settings">إغلاق</button></div>
-  <div class="d-head chips" role="tablist"><button type="button" role="tab" class="pill" data-tab="data">البيانات</button><button type="button" role="tab" class="pill" data-tab="systems">أنظمة الزرعات</button><button type="button" role="tab" class="pill" data-tab="clinics">العيادات</button><button type="button" role="tab" class="pill" data-tab="look">الثيمات</button></div>
+  <div class="d-head chips" role="tablist"><button type="button" role="tab" class="pill" data-tab="data">البيانات</button><button type="button" role="tab" class="pill" data-tab="systems">أنظمة الزرعات</button><button type="button" role="tab" class="pill" data-tab="clinics">العيادات</button><button type="button" role="tab" class="pill" data-tab="hours">ساعات الشغل</button><button type="button" role="tab" class="pill" data-tab="look">الثيمات</button></div>
   <div class="d-body" id="settingsBody"></div>
 </dialog>
 
@@ -129,14 +129,6 @@
     <div class="chips" style="margin-top:14px"><button type="button" class="btn sm danger" id="evSkip">حذف اليوم ده بس</button><button type="button" class="btn sm danger" id="evDelete">حذف</button></div>
   </div>
   <div class="d-foot"><button type="button" class="btn" data-act="close-ev">إلغاء</button><button type="submit" class="btn main">حفظ الميعاد</button></div>
-</form></dialog>
-
-<dialog id="hoursDlg" class="small" aria-labelledby="hoursHead"><form id="hoursForm" novalidate>
-  <div class="d-head"><h2 id="hoursHead">ساعات الشغل</h2></div>
-  <div class="d-body"><p class="muted" style="margin-top:0">المواعيد المتاحة بتتحسب جوه الساعات دي.</p>
-    <div class="grid3"><label class="f">من<input class="field" type="time" id="hFrom"></label><label class="f">لحد<input class="field" type="time" id="hTo"></label></div>
-    <div class="block"><h3>أيام الإجازة</h3><div class="offs" id="hOff"></div></div></div>
-  <div class="d-foot"><button type="button" class="btn" data-act="close-hours">إلغاء</button><button type="submit" class="btn main">حفظ</button></div>
 </form></dialog>
 
 <dialog id="passDlg" class="small" aria-labelledby="passTitle"><form id="passForm" novalidate>
